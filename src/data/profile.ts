@@ -84,12 +84,12 @@ export const profile = {
   tagline:
     'I take data-driven solutions from prototype to production: data pipelines, model training, LLM-based agents and RAG assistants, and deployed web and mobile applications.',
   summary: [
-    'Machine Learning Engineer with a solid academic background and hands-on experience in deep learning, time-series anomaly detection, computer vision, and LLM-based agents. Skilled in Python, PyTorch, LangChain, and full-stack development, taking data-driven solutions from prototype to production: data pipelines, model training, RAG assistants, and deployed web and mobile applications.',
-    'I am proactive, research-oriented, and passionate about AI in industrial contexts.',
+    'Machine Learning Engineer and software developer with an MSc in Computer Science and nearly two years of industry experience building AI for industrial settings, from anomaly detection on high-frequency Formula 1 engine telemetry to an Ignition SCADA system feeding ML pipelines. Proficient in Python and PyTorch, with hands-on experience building RAG systems and LLM agents and a research background in active learning and computer vision.',
+    'Now a freelancer delivering custom software and AI solutions end to end.',
   ],
   facts: [
     { label: 'Focus', value: 'Deep learning, time-series anomaly detection, computer vision, LLM agents' },
-    { label: 'Current role', value: 'Freelance Software Engineer, The Italian Elixir & Training Hub' },
+    { label: 'Current role', value: 'Freelance Software & AI Engineer, The Italian Elixir & Training Hub' },
     { label: 'Education', value: 'MSc Computer Science, Ca’ Foscari University of Venice' },
   ],
   portraitAlt: 'Portrait of Riccardo Zuliani in a blue suit and a navy patterned tie',
@@ -155,7 +155,7 @@ export const presentation = {
 
 export const experience: ExperienceEntry[] = [
   {
-    role: 'Freelance Software Engineer',
+    role: 'Freelance Software & AI Engineer',
     organization: 'The Italian Elixir (THIE) & Training Hub',
     location: 'Remote',
     start: { iso: '2026-09', label: 'Sep 2026' },
@@ -293,7 +293,19 @@ export const education: EducationEntry[] = [
 ];
 
 export const skillGroups: SkillGroup[] = [
-  { title: 'Programming languages', items: ['Python', 'TypeScript', 'C++', 'SQL', 'R'] },
+  { title: 'Programming languages', items: ['Python', 'TypeScript', 'SQL', 'C++', 'R'] },
+  {
+    title: 'LLM & agents',
+    items: [
+      'RAG',
+      'ReAct agents',
+      'Hybrid retrieval (BM25 + vector search)',
+      'Pinecone',
+      'OpenAI API',
+      'LangChain',
+      'LangGraph',
+    ],
+  },
   {
     title: 'Frameworks & libraries',
     items: [
@@ -301,8 +313,6 @@ export const skillGroups: SkillGroup[] = [
       'OpenCV',
       'Scikit-learn',
       'Hugging Face',
-      'LangChain',
-      'LangGraph',
       'Pandas',
       'NumPy',
       'Matplotlib',
@@ -311,6 +321,7 @@ export const skillGroups: SkillGroup[] = [
       'Flask',
       'FastAPI',
       'Next.js',
+      'htmx',
     ],
   },
   {
@@ -319,10 +330,7 @@ export const skillGroups: SkillGroup[] = [
       'Deep Learning',
       'Machine Learning',
       'Computer Vision',
-      'LLM Agents',
-      'RAG',
       'PostgreSQL',
-      'Pinecone',
       'Git',
       'Linux',
       'Docker',
