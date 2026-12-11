@@ -1,0 +1,16 @@
+---
+import DocPage from '../../components/DocPage.astro';
+import Base from '../../layouts/Base.astro';
+import { contactResult, profile } from '../../data/profile';
+
+const { error } = contactResult;
+---
+
+<Base title={`${error.title} — ${profile.name}`} noindex>
+  <DocPage label={error.label} title={error.title}>
+    <p>
+      {error.body} <a href={`mailto:${profile.email}`}>{profile.email}</a>.
+    </p>
+    <p><a href={contactResult.backHref}>{contactResult.back}</a></p>
+  </DocPage>
+</Base>

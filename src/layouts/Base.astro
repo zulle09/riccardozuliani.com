@@ -9,11 +9,13 @@ import { profile, socials } from '../data/profile';
 interface Props {
   title?: string;
   description?: string;
+  noindex?: boolean;
 }
 
 const {
   title = `${profile.name} — ${profile.role}`,
   description = profile.description,
+  noindex = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -46,6 +48,7 @@ const structuredData = {
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical.href} />
     <meta name="generator" content={Astro.generator} />
     <meta name="theme-color" content="#f4f5f3" />

@@ -1,14 +1,20 @@
 ---
-import { profile } from '../data/profile';
+import { privacyPolicy, profile } from '../data/profile';
 
 const year = new Date().getFullYear();
+const isHome = Astro.url.pathname === '/';
+const privacyHref = '/privacy/';
+const onPrivacy = Astro.url.pathname.replace(/\/?$/, '/') === privacyHref;
 ---
 
 <footer class="site-footer">
   <div class="container inner">
     <p>© {year} {profile.name} · {profile.activity}</p>
     <p class="meta">Built with Astro</p>
-    <a class="top" href="#top">Back to top</a>
+    <div class="links">
+      <a href={privacyHref} aria-current={onPrivacy ? 'page' : undefined}>{privacyPolicy.title}</a>
+      <a href={isHome ? '#top' : '#main'}>Back to top</a>
+    </div>
   </div>
 </footer>
 
@@ -34,7 +40,13 @@ const year = new Date().getFullYear();
     letter-spacing: 0.04em;
   }
 
-  .top {
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-6);
+  }
+
+  .links a {
     display: inline-flex;
     align-items: center;
     min-height: 2.75rem;
@@ -43,7 +55,7 @@ const year = new Date().getFullYear();
     transition: color var(--dur-fast) ease;
   }
 
-  .top:hover {
+  .links a:hover {
     color: var(--accent);
   }
 </style>

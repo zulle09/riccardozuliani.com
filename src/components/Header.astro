@@ -2,11 +2,14 @@
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { navItems, profile } from '../data/profile';
+
+// Section links are bare hashes on the home page and point back to it from other pages.
+const homePrefix = Astro.url.pathname === '/' ? '' : '/';
 ---
 
 <header class="site-header">
   <div class="container bar">
-    <a class="brand" href="#top" aria-label={`${profile.name}, back to top`}>
+    <a class="brand" href={`${homePrefix}#top`} aria-label={`${profile.name}, back to top`}>
       <svg class="brand-mark" viewBox="17 27 67 46" aria-hidden="true" focusable="false">
         <path
           d="M22 68V48Q22 32 38 32H62L40 68H62"
@@ -25,7 +28,7 @@ import { navItems, profile } from '../data/profile';
         {
           navItems.map((item, position) => (
             <li>
-              <a href={item.href} data-nav-link>
+              <a href={`${homePrefix}${item.href}`} data-nav-link>
                 <span class="nav-no" aria-hidden="true">{position + 1}</span>
                 <span>{item.label}</span>
               </a>

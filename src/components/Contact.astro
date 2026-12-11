@@ -1,4 +1,5 @@
 ---
+import ContactForm from './ContactForm.astro';
 import Icon from './Icon.astro';
 import Sheet from './Sheet.astro';
 import { cv, presentation, profile, socials } from '../data/profile';
@@ -10,13 +11,17 @@ const hostOf = (href: string) => new URL(href).host.replace(/^www\./, '') + new 
 <Sheet id="contact" label="Support resources">
   <div class="inner">
     <p class="lede" data-reveal>
-      Need software built, or an AI solution taken from prototype to production? The best way to reach me is
-      by email.
+      Need software built, or an AI solution taken from prototype to production? Send a request with the
+      form below, or email me directly.
     </p>
 
     <a class="email" href={`mailto:${profile.email}`} data-reveal style="--reveal-delay: 50ms">
       {profile.email}
     </a>
+
+    <div class="form" data-reveal style="--reveal-delay: 75ms">
+      <ContactForm />
+    </div>
 
     <div class="resources" data-reveal style="--reveal-delay: 100ms">
       <section aria-labelledby="contact-profiles">
@@ -95,6 +100,10 @@ const hostOf = (href: string) => new URL(href).host.replace(/^www\./, '') + new 
 
   .email:hover {
     color: var(--accent);
+  }
+
+  .form {
+    margin-top: var(--space-6);
   }
 
   .resources {

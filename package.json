@@ -10,6 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
+    "test": "astro build && node --test tests/",
     "astro": "astro"
   },
   "dependencies": {

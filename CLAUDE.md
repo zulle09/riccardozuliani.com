@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Riccardo Zuliani's personal portfolio: a one-page static Astro 7 site (no UI framework, zero framework JS) served by GitHub Pages on the custom domain `https://riccardozuliani.com` (`zulle09.github.io` redirects there). Node >= 22.12.
+Riccardo Zuliani's personal portfolio: a static Astro 7 site (no UI framework, zero framework JS): one main page plus `/privacy/`, `/contact/sent/` and `/contact/error/`, served by GitHub Pages on the custom domain `https://riccardozuliani.com` (`zulle09.github.io` redirects there). Node >= 22.12.
 
 ## Commands
 
@@ -12,9 +12,10 @@ Riccardo Zuliani's personal portfolio: a one-page static Astro 7 site (no UI fra
 npm run dev      # dev server on :4321
 npm run build    # static build into dist/
 npm run preview  # serve the built dist/
+npm test         # build, then node:test assertions on dist/ HTML (tests/)
 ```
 
-- There is no lint, typecheck or test script. `npm run build` is the only automated check; it does not typecheck `.astro` frontmatter.
+- There is no lint or typecheck script. `npm test` builds and then runs `tests/build-output.test.mjs` with the built-in `node:test` (no test dependency); it checks the built HTML with regexes, so attribute order in markup matters to those tests. The build does not typecheck `.astro` frontmatter.
 - Dependencies are deliberately minimal: `astro` plus two `@fontsource-variable/*` font packages. No Tailwind, GSAP or icon packages; icons are inline SVG and motion is CSS plus one IntersectionObserver. Flag before adding anything.
 - `.claude/launch.json` (config `portfolio-dev`, port 4321) is only the desktop app's preview launcher. It is untracked.
 
@@ -27,6 +28,8 @@ npm run preview  # serve the built dist/
   ```bash
   cd ~/"Github Project/New_CV_Zuliani_Riccardo" && tmp=$(mktemp -d) && cp riccardo_zuliani_resume.tex "$tmp/resume.tex" && (cd "$tmp" && pdflatex -interaction=nonstopmode resume.tex >/dev/null) && cp "$tmp/resume.pdf" ~/"Github Project/zulle09.github.io/public/Riccardo_Zuliani_CV.pdf" && rm -r "$tmp"
   ```
+- The contact form (`ContactForm.astro`, copy in `contactForm` in `profile.ts`) is a plain `POST` to `/webhook/contact`, handled by an n8n workflow on the home server (not in this repo). Field names (`name`, `email`, `company`, `topic` = `project`/`job`/`other`, `message`, honeypot `website`), the limits (200/200/5000) and the `/webhook/contact` path are the contract with that workflow: change them only together with it. The `mailto:` link stays next to the form.
+- With JS, `ContactForm.astro`'s script sends the form with `fetch` (`Accept: application/json`, success only on a JSON `{"ok":true}`), shows the pre-rendered `data-status` messages, and renders Cloudflare Turnstile. Turnstile is the site's only third-party script: it is injected only when the form comes within 400px of the viewport, renders with `appearance: 'interaction-only'`, and a submit waits at most 5 s for its token before sending without one (n8n then stores the request as unverified), except while Turnstile shows an unfinished interactive challenge, when it asks the visitor to finish it instead. Every request that went out resets the widget, because a token is single-use. Its public site key comes from the required `astro:env` variable `PUBLIC_TURNSTILE_SITE_KEY`: locally from the gitignored `.env` (Cloudflare's always-pass test key `1x00000000000000000000AA`), in CI from the repo variable `vars.PUBLIC_TURNSTILE_SITE_KEY`. The build fails without it, and a running dev server only picks up `.env` changes after a restart.
 - Only link to public repos. `github.com/zulle09/{TrainingHub,AI-Bakery-Assistant,StrudelAssistant}` were private (404) on 2026-10-11, so those entries intentionally have no link; check with `curl -IL` first. The GitHub username is `zulle09` (renamed from `zuliani99`, whose profile URL now 404s).
 
 ## Design concept: an engineering datasheet
@@ -37,6 +40,7 @@ Since 2026-12-05 the page is styled as an engineering datasheet: a light "paper"
 
 - `projects[].glyph` (union type in `profile.ts`) maps to an inline SVG branch in `Projects.astro`; a new glyph needs both.
 - New section: add a `navItems` entry in `profile.ts` and wrap the component in `<Sheet id=... label=...>` with `id` equal to the entry's `href`. Section numbers (header nav, `Sheet` heading, the `3.1`-style project refs) all come from the `navItems` order via `sectionNumber()`, which throws at build time if the id has no entry.
+- New standalone page (not a section): wrap it in `<DocPage label=... title=...>` (`DocPage.astro`: datasheet label, `h1`, and prose styles for the slotted content; it is not numbered and needs no `navItems` entry). Pass `noindex` to `Base` for pages search engines should skip (the contact result pages). Copy goes in `profile.ts` (`privacyPolicy`, `contactResult`). The privacy text was drafted by Claude on 2026-12-11 and is not legal advice; it names Riccardo with `info@` only (his choice: no VAT number or address) and its retention periods (30 days / 24 months) must match the n8n retention workflow. Its IP sentence (not stored with the request; error logs deleted after 7 days) depends on n8n settings on the server: the intake workflow saves no successful executions, `EXECUTIONS_DATA_MAX_AGE=168`, and the `n8n` database backups exclude execution data.
 - New icon: add it to the name union and the shape map in `Icon.astro` (UI icons are Lucide paths, GitHub/LinkedIn are Simple Icons paths).
 - `experience[].end` is optional; omitting it renders "Present" and a green "Active" lamp. Revision letters (Rev. C, B, A) are computed from the array order, newest first.
 - `pinout` in `profile.ts` is numbered like a real DIP: inputs 1–5 top to bottom on the left (5 is GND), outputs 10–6 top to bottom on the right (10 is VCC). Keep that numbering if pins change; keep names short (they are mono caps) and descriptions short enough for ~115px columns on a 375px phone.
@@ -48,7 +52,7 @@ Since 2026-12-05 the page is styled as an engineering datasheet: a light "paper"
 - `Base.astro` runs an inline head script before paint: it swaps `html.no-js` for `html.js` and sets `data-theme` from `localStorage` (guarded), defaulting to `light`. `ThemeToggle.astro` flips and persists it. The `theme-color` hex values (`#f4f5f3` light, `#0d1012` dark) are duplicated in both files and must match `--bg`.
 - `.no-js` / `.js` gate JS-only UI (theme toggle, menu button) and the header's no-JS layout in `Header.astro`.
 - Scroll reveal: elements with `data-reveal` (optional `--reveal-delay`) are hidden only while `html.reveal-on` is set, which an end-of-body inline script in `Base.astro` adds (skipped for reduced motion or no IntersectionObserver); it then adds `.is-visible` on intersect. Put `data-reveal` on wrapper elements, not on elements with their own hover `transform`.
-- `Header.astro` also holds the scrollspy (`aria-current="location"`) and mobile menu scripts; they rely on `[data-nav-link]` hashes matching section ids. The desktop nav starts at 64rem (CSS and the script's `matchMedia` must agree).
+- `Header.astro` also holds the scrollspy (`aria-current="location"`) and mobile menu scripts; they rely on `[data-nav-link]` hashes matching section ids. On pages other than `/`, `Header` prefixes the section links and the brand's `#top` with `/` (so they lead back to the home page) and the scrollspy finds no sections; `Footer` links the privacy notice and points "Back to top" at `#main` there. The desktop nav starts at 64rem (CSS and the script's `matchMedia` must agree).
 - `Pinout.astro` lays out the chip with CSS grid and `grid-template-rows: subgrid`, so the left and right pins share row heights. Its load animation is CSS-only: each lead's green fill scales in after a per-pin `--delay` computed in the frontmatter (power pins, then inputs, then outputs), and the chip's logo cursor switches on in between. With reduced motion the leads render already filled.
 - `SignalLine.astro` is "Figure 2", a framed plot under the hero. It builds its SVG path at build time from a seeded PRNG (deterministic); the draw animation is CSS-only and renders its final state under reduced motion. On narrow screens the SVG keeps a 48rem width and is clipped, centred, so the anomaly stays in view.
 - The footer year is a build-time date. There is no "Revised <date>" line: a build-time revision date changed on every deploy without meaning anything, so it was removed.
@@ -62,7 +66,7 @@ Since 2026-12-05 the page is styled as an engineering datasheet: a light "paper"
 - The `gh` CLI on this machine is logged in as a different account (`theitalianelixirdev`) than the repo owner (`zulle09`); confirm before any `gh` write.
 - `public/og-image.png` (1200x630) is a static link-preview image referenced by the `og:image`/`twitter:image` tags in `Base.astro`. There is no generator script. It was last redrawn on 2026-12-05 for the datasheet design and the new role: light `--bg` paper, green top stripe, name in Archivo 800 expanded, role in Archivo 300, and a simplified pinout (pin names only, Logo 09 mark alone inside the chip) on the right, with no part number or docline. It was drawn with `fillText` (set `ctx.fontStretch` to `'expanded'`/`'condensed'` after `ctx.font`) on a 1200x630 canvas in the dev-server page (so the self-hosted variable fonts are loaded), POSTed as a data URL to a one-shot Python receiver on 127.0.0.1, and palette-compressed with the `sharp` that Astro bundles (`png({ palette: true, compressionLevel: 9, effort: 10 })`). Converting text to paths with Astro's `fontkitten` does not work, as it cannot instance the variable woff2 fonts at other weights. Redo it by hand if the name, role or accent colour changes; social platforms cache previews, so a changed image may take a while to show.
 - `public/email/banner.png` (720x180) is not used by the site: it is the email-signature banner linked externally at `https://riccardozuliani.com/email/banner.png`, copied unchanged from `~/Desktop/Logo 09 Linea/Banner e firma/firma-email-720x180.png`. Keep the path stable.
-- Not implemented: sitemap, contact form.
+- Not implemented: sitemap.
 
 ## Gotchas
 

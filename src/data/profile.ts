@@ -63,6 +63,16 @@ export interface SkillGroup {
   items: string[];
 }
 
+export interface ContactTopic {
+  value: 'project' | 'job' | 'other';
+  label: string;
+}
+
+export interface PolicySection {
+  heading: string;
+  paragraphs: string[];
+}
+
 export interface Partner {
   name: string;
   role: string;
@@ -151,6 +161,110 @@ export const cv = {
 export const presentation = {
   label: 'View presentation',
   href: '/Riccardo_Zuliani_Presentation.pdf',
+} as const;
+
+// Field names, topics and limits are the contract with the n8n intake workflow behind
+// /webhook/contact; change them only together with that workflow.
+const contactTopics: ContactTopic[] = [
+  { value: 'project', label: 'New project' },
+  { value: 'job', label: 'Job opportunity' },
+  { value: 'other', label: 'Other' },
+];
+
+export const contactForm = {
+  heading: 'Request form',
+  action: '/webhook/contact',
+  topics: contactTopics,
+  limits: { name: 200, company: 200, message: 5000 },
+  fields: {
+    name: 'Name',
+    email: 'Email',
+    company: 'Company',
+    optional: 'Optional',
+    topic: 'Topic',
+    message: 'Message',
+    honeypot: 'Leave this field empty',
+  },
+  submitLabel: 'Send request',
+  privacyNote: 'Your details are used only to answer this request.',
+  privacyLink: 'Privacy notice',
+  privacyHref: '/privacy/',
+  sending: 'Sending your request…',
+  sent: 'Request sent. I will reply by email.',
+  verify: 'Please complete the check above, then send your request again.',
+  error: 'The request could not be sent. Please email me instead at',
+} as const;
+
+export const contactResult = {
+  sent: {
+    label: 'Request status',
+    title: 'Request sent',
+    body: 'Thank you. Your request has arrived, and I will reply by email.',
+  },
+  error: {
+    label: 'Request status',
+    title: 'Request not sent',
+    body: 'Something went wrong and your request did not arrive. Please email me instead at',
+  },
+  back: 'Back to the contact section',
+  backHref: '/#contact',
+} as const;
+
+const privacySections: PolicySection[] = [
+  {
+    heading: 'Who is responsible',
+    paragraphs: [
+      `The data controller is ${profile.name} (“I” below), reachable at ${profile.email}.`,
+    ],
+  },
+  {
+    heading: 'What is collected',
+    paragraphs: [
+      'The contact form collects your name, your email address, the company you optionally give, the topic you choose and your message.',
+      'Your IP address is not stored with your request. The server’s error logs, which can include it, are deleted after 7 days. The site sets no cookies of its own, and your choice of light or dark theme is kept only in your own browser’s local storage.',
+    ],
+  },
+  {
+    heading: 'Why, and on what basis',
+    paragraphs: [
+      'Your details are used only to read and answer your request, and to send you an automatic confirmation that it arrived. The legal basis is Article 6(1)(b) GDPR: steps taken at your request before a possible contract. Nothing is used for marketing or passed on for anyone else’s purposes.',
+    ],
+  },
+  {
+    heading: 'Where it is kept',
+    paragraphs: ['Requests are stored in a database on a server I run myself, in Italy.'],
+  },
+  {
+    heading: 'Who else handles it',
+    paragraphs: [
+      'Cloudflare carries all traffic to this site and runs Turnstile, the check that the form was sent by a person; it processes your data in transit to do so.',
+      'Telegram delivers a notification of your request to me, with your name, email address, company, topic and the start of your message.',
+      'Hostinger provides the email service I use to send the confirmation and to reply to you.',
+    ],
+  },
+  {
+    heading: 'How long it is kept',
+    paragraphs: [
+      'Requests that could not be verified as sent by a person, and requests marked as spam, are deleted after 30 days. All other requests are deleted 24 months after they were last updated.',
+    ],
+  },
+  {
+    heading: 'Your rights',
+    paragraphs: [
+      `You can ask to access, correct or erase your data, to restrict or object to its processing, or to receive it in a portable format, by writing to ${profile.email}.`,
+      'You can also lodge a complaint with the Italian data protection authority, the Garante per la protezione dei dati personali (garanteprivacy.it).',
+    ],
+  },
+];
+
+export const privacyPolicy = {
+  label: 'Legal information',
+  title: 'Privacy notice',
+  description: `How ${profile.name} handles the details sent through the contact form on this site.`,
+  intro: 'This notice explains what happens to the details you send through the contact form on this site.',
+  updated: { iso: '2026-12-11', label: '11 December 2026' },
+  updatedLabel: 'Last updated',
+  sections: privacySections,
 } as const;
 
 export const experience: ExperienceEntry[] = [
