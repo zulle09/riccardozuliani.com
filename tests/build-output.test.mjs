@@ -82,3 +82,24 @@ test('nav links are home-relative on subpages only', () => {
   assertHas(readDist('index.html'), /href="#about"/);
   assertHas(readDist('index.html'), /<footer[\s\S]*href="\/privacy\/"/);
 });
+
+test('blog index, RSS feed and nav link exist', () => {
+  assertHas(readDist('blog/index.html'), /<h1[^>]*>Blog<\/h1>/);
+  assertHas(readDist('rss.xml'), /<rss version="2.0">/);
+  assertHas(readDist('index.html'), /<a href="\/blog\/"[^>]*data-nav-link/);
+  assertHas(readDist('blog/index.html'), /<a href="\/blog\/" aria-current="page"/);
+  assertHas(readDist('index.html'), /rel="alternate" type="application\/rss\+xml"/);
+});
+
+test('blog template file is not published', () => {
+  assertLacks(readDist('rss.xml'), /_template/);
+  assertLacks(readDist('blog/index.html'), /_template/);
+});
+
+test('sitemap lists the blog but not the noindex result pages', () => {
+  const sitemap = readDist('sitemap-0.xml');
+  assertHas(sitemap, /<loc>https:\/\/riccardozuliani\.com\/blog\/<\/loc>/);
+  assertHas(sitemap, /<loc>https:\/\/riccardozuliani\.com\/privacy\/<\/loc>/);
+  assertLacks(sitemap, /contact\/(sent|error)/);
+  assertHas(readDist('robots.txt'), /Sitemap: https:\/\/riccardozuliani\.com\/sitemap-index\.xml/);
+});
