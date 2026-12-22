@@ -1,121 +1,180 @@
-# Self-hosting di riccardozuliani.com
+# Hosting riccardozuliani.com at home
 
-Il sito gira su un PC di casa con Ubuntu Server. Visitatori e PC si incontrano su Cloudflare: è il PC ad aprire il collegamento (Cloudflare Tunnel), quindi non servono porte aperte sul router, IP statico o DNS dinamico.
+The site runs on a home PC with Ubuntu Server. The PC opens the connection to Cloudflare (Cloudflare Tunnel) and visitors arrive through it, so you need no open router ports, static IP or dynamic DNS.
 
 ```
-visitatore ──HTTPS──▶ Cloudflare ◀──tunnel── cloudflared ──▶ caddy ──┬─▶ sito statico
-                                             └──────── PC di casa ───┤
-                                                                     └─▶ CRM e form (rete Docker "edge")
+visitor ──HTTPS──▶ Cloudflare ◀──tunnel── cloudflared ──▶ caddy ──┬─▶ static site
+                                          └─────── home PC ───────┤
+                                                                  └─▶ CRM and form (Docker network "edge")
+
+you, away from home ──Tailscale──▶ SSH on the PC
 ```
 
-| File | A cosa serve |
+| File | What it does |
 |---|---|
-| `Dockerfile` | Costruisce il sito e lo mette in un'immagine con Caddy |
-| `caddy/Caddyfile` | Indirizzi, cache, redirect da `www` |
-| `caddy/paths/`, `caddy/hosts/` | Una rotta per ogni app aggiuntiva (percorso o sottodominio) |
-| `compose.yml` | I due container del PC: `caddy` e `cloudflared` |
-| `install.sh` | Prepara un Ubuntu Server appena installato |
-| `update.sh` | Scarica la versione nuova; parte da solo ogni 10 minuti |
-| `smoke-test.sh` | Controlla un'immagine prima che venga pubblicata |
+| `Dockerfile` | Builds the site and packs it into one image with Caddy |
+| `caddy/Caddyfile` | Host names, caching, redirect from `www` |
+| `caddy/paths/`, `caddy/hosts/` | One route per extra app (path or subdomain) |
+| `compose.yml` | The PC's two containers: `caddy` and `cloudflared` |
+| `install.sh` | Sets up a fresh Ubuntu Server and locks it down |
+| `host/` | Rules for the PC: container firewall, SSH, Docker, updates, Tailscale |
+| `check-security.sh` | Checks that every protection is active |
+| `update.sh` | Downloads the new version; runs by itself every 10 minutes |
+| `smoke-test.sh` | Checks an image before it is published |
 
-**Come arriva un aggiornamento.** Un push su `main` fa partire `.github/workflows/image.yml`, che costruisce l'immagine, la prova e la pubblica su `ghcr.io/zulle09/riccardozuliani.com`. Il PC la scarica entro 10 minuti. GitHub non ha accesso al PC. GitHub Pages continua a essere aggiornato e resta il ripiego.
+**How an update arrives.** A push to `main` starts `.github/workflows/image.yml`, which builds the image, tests it and publishes it to `ghcr.io/zulle09/riccardozuliani.com`. The PC downloads it within 10 minutes. GitHub has no access to the PC. GitHub Pages keeps being updated and stays as the fallback.
 
-## 1. Installare il PC
+## Security
 
-1. Installa [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Durante l'installazione attiva **OpenSSH server** e importa la tua chiave da GitHub (`zulle09`).
-2. Nel BIOS imposta l'accensione automatica dopo un'interruzione di corrente (di solito "Restore on AC power loss").
-3. Collega il PC al router via cavo.
+No system is impossible to break into. The goal here is that there is nothing to connect to from outside, and that someone who does break an app stays locked inside it.
 
-## 2. Creare il tunnel
+| Protection | What it stops |
+|---|---|
+| Outgoing tunnel, no open router ports | Anyone trying to connect to your home address |
+| PC firewall: only SSH gets in, from the home network or Tailscale | Everything else, even if the router is misconfigured |
+| Containers cannot reach the home network or the PC | Someone who breaks the site or the CRM and tries to move on to your other devices |
+| Containers without extra privileges; Caddy and cloudflared are also read-only | Someone who breaks an app and tries to take over the PC |
+| SSH with a key only, never as root | Password guessing |
+| Tailscale: only your devices, only to SSH on this PC | Remote access by anyone else; the PC cannot connect to your devices either |
+| CRM behind Cloudflare Access | Anyone without your email address, before they even see the sign-in page |
+| Automatic updates, with a restart at 04:30 when needed | Flaws that already have a fix |
 
-Serve un account Cloudflare gratuito. Nella [dashboard](https://dash.cloudflare.com/): **Networking → Tunnels → Create Tunnel**, nome `casa`, ambiente **Docker**. Copia il comando mostrato: contiene il token, che vale come una password.
+Three things are up to you:
 
-## 3. Avviare il server
+1. **Two-factor authentication** on GitHub, Cloudflare, Hostinger, the account you use for Tailscale, and the mailbox that opens the CRM. Whoever gets into one of these can change the site or move the domain without touching the PC.
+2. **On the router**, no port forwarding to the PC, and UPnP turned off.
+3. **Never share** the tunnel token or the `.env` files.
 
-Sul PC:
+What remains, even with all of this:
+
+- **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. It would not open the way to the home network.
+- **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
+- **Cloudflare can read the traffic**, form messages and CRM pages included, because it handles HTTPS before the tunnel. In return, visitors never see your home address.
+- **The repository is public**, so this configuration is too. It contains no passwords, and none of the protections rely on it being secret.
+
+## 1. Install the PC
+
+1. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server) and turn on **OpenSSH server** when it asks.
+2. In the BIOS, set the PC to turn on by itself after a power cut (usually "Restore on AC power loss").
+3. Connect the PC to the router with a cable.
+4. From the Mac, on the same network, copy your SSH key to the PC. `user` is the name you chose during installation; `hostname -I` on the PC shows the address.
+
+   ```bash
+   ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # creates the key if there is none; choose a passphrase
+   ssh-copy-id user@ADDRESS
+   ```
+
+## 2. Prepare the accounts
+
+**Cloudflare** (free). In the [dashboard](https://dash.cloudflare.com/): **Networking → Tunnels → Create Tunnel**, name `casa`, environment **Docker**. Copy the command it shows: it contains the token, which is as sensitive as a password.
+
+**Tailscale** (free for personal use). A private network between your devices, used to get into the PC when you are away. It does not depend on Cloudflare, Docker or the domain, so it still works when one of those is the problem.
+
+1. Create the account on [tailscale.com](https://tailscale.com/) and install the app on the Mac.
+2. In [Access controls](https://login.tailscale.com/admin/acls/file), replace the content with [`host/tailscale-policy.json`](host/tailscale-policy.json). Do this before step 3: the PC cannot register without it. The rule only allows SSH from your devices to the PC. If you already use Tailscale for something else, add the rule to yours instead of replacing them.
+
+## 3. Start the server
+
+From the Mac, `ssh user@ADDRESS`, then:
 
 ```bash
 sudo git clone https://github.com/zulle09/riccardozuliani.com.git /opt/riccardozuliani
 sudo /opt/riccardozuliani/deploy/install.sh
 ```
 
-Lo script chiede il token, installa Docker, attiva il firewall (resta aperta solo SSH) e avvia tutto. Alla fine:
+The script asks for the Cloudflare token and shows an address to open, which connects the PC to Tailscale. It ends by running `check-security.sh`: every line should start with `ok`.
 
-- `curl -I http://localhost:8080/` risponde `200`;
-- nella dashboard il tunnel è **Healthy**.
+Keep this window open until you have tried remote access (below) from a new one.
 
-Se il token è sbagliato, correggi `TUNNEL_TOKEN` in `/opt/riccardozuliani/deploy/.env` e lancia `sudo ./update.sh` da quella cartella. Fin qui il sito pubblico non è cambiato.
+If the token is wrong, correct `TUNNEL_TOKEN` in `/opt/riccardozuliani/deploy/.env` and run `sudo ./update.sh` from that folder. Up to here the public site has not changed.
 
-## 4. Spostare il DNS su Cloudflare
+### Getting in from outside
 
-Il tunnel richiede che il DNS del dominio sia gestito da Cloudflare. Il dominio resta registrato su Hostinger. In questo passaggio **si copiano i record così come sono**: il sito resta su GitHub Pages e la posta su Hostinger.
+With Tailscale on, from any network:
 
-1. In Cloudflare: **Domains → Onboard a domain**, `riccardozuliani.com`, piano Free.
-2. Confronta i record trovati con la zona DNS nel pannello Hostinger e aggiungi quelli mancanti. La scansione automatica può saltarne qualcuno, e senza quelli di posta `info@riccardozuliani.com` smette di funzionare. Situazione al 22/12/2026:
+```bash
+ssh user@casa
+```
 
-   | Tipo | Nome | Valore | Proxy |
+Try it right away with the Mac on your phone's hotspot. To see the PC's copy of the site before it is public: `ssh -L 8080:localhost:8080 user@casa`, then open `http://localhost:8080`.
+
+- The PC's Tailscale access does not expire. The Mac's has to be renewed in the app every 180 days.
+- If you lose the Mac, remove it from [Machines](https://login.tailscale.com/admin/machines) and delete its key from `~/.ssh/authorized_keys` on the PC.
+- Keep a second way in by adding the key of another device. If the PC is off or has no internet, someone still has to be at home.
+
+## 4. Move the DNS to Cloudflare
+
+The tunnel needs Cloudflare to manage the domain's DNS. The domain stays registered at Hostinger. In this step you **copy the records exactly as they are**: the site stays on GitHub Pages and the email on Hostinger.
+
+1. In Cloudflare: **Domains → Onboard a domain**, `riccardozuliani.com`, Free plan.
+2. Compare the records it found with the DNS zone in the Hostinger panel and add the missing ones. The automatic scan can miss some, and without the email records `info@riccardozuliani.com` stops working. As of 22 December 2026:
+
+   | Type | Name | Value | Proxy |
    |---|---|---|---|
    | A | `@` | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` | DNS only |
    | CNAME | `www` | `riccardozuliani.com` | DNS only |
-   | MX | `@` | `mx1.hostinger.com` (priorità 5), `mx2.hostinger.com` (priorità 10) | – |
+   | MX | `@` | `mx1.hostinger.com` (priority 5), `mx2.hostinger.com` (priority 10) | – |
    | TXT | `@` | `v=spf1 include:_spf.mail.hostinger.com ~all` | – |
    | CNAME | `hostingermail-a._domainkey` | `hostingermail-a.dkim.mail.hostinger.com` | DNS only |
 
-   Questa tabella è stata letta dall'esterno e non è completa. Controlla nel pannello Hostinger anche gli altri record `hostingermail-…._domainkey`, `_dmarc`, `autodiscover` e `autoconfig`.
-3. Su Hostinger sostituisci i nameserver con i due indicati da Cloudflare. DNSSEC non è attivo, quindi non c'è altro da disattivare.
-4. Quando il dominio risulta **Active** (fino a 24 ore), manda una mail a `info@riccardozuliani.com` e rispondi da lì: devono funzionare entrambe le direzioni.
+   This table was read from outside and is not complete. In the Hostinger panel, also look for the other `hostingermail-…._domainkey` records, `_dmarc`, `autodiscover` and `autoconfig`.
+3. In Hostinger, replace the nameservers with the two Cloudflare gives you. DNSSEC is not active, so there is nothing else to turn off.
+4. When the domain shows as **Active** (up to 24 hours), send an email to `info@riccardozuliani.com` and reply from it: both directions must work.
 
-Poi due impostazioni di Cloudflare:
+Then two Cloudflare settings:
 
-- **Security → Settings → Email Address Obfuscation: Off.** È attiva in partenza e riscrive nell'HTML gli indirizzi email del sito.
-- **Caching → Configuration → Browser Cache TTL: Respect Existing Headers.** Altrimenti Cloudflare può allungare i 10 minuti decisi da Caddy, e un CV aggiornato si vedrebbe in ritardo.
+- **Security → Settings → Email Address Obfuscation: Off.** It is on by default and rewrites the email addresses in the site's HTML.
+- **Caching → Configuration → Browser Cache TTL: Respect Existing Headers.** Otherwise Cloudflare can extend the 10 minutes set by Caddy, and an updated CV would show up late.
 
-## 5. Provare in anteprima
+## 5. Try the preview
 
-Nel tunnel: **Routes → Add route → Published application**, hostname `anteprima.riccardozuliani.com`, service URL `http://caddy:80`. Apri `https://anteprima.riccardozuliani.com`: è il sito servito dal PC di casa.
+In the tunnel: **Routes → Add route → Published application**, hostname `anteprima.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://anteprima.riccardozuliani.com`: this is the site served by the home PC.
 
-## 6. Passare il dominio al PC
+## 6. Move the domain to the PC
 
-1. In **DNS** elimina i quattro record A di `@` e il CNAME `www`.
-2. Subito dopo aggiungi al tunnel due route come quella di anteprima, sempre verso `http://caddy:80`: `riccardozuliani.com` (sottodominio vuoto) e `www.riccardozuliani.com`.
-3. In **SSL/TLS → Edge Certificates** attiva **Always Use HTTPS**.
-4. Verifica: `curl -I https://riccardozuliani.com` risponde `200` con `server: cloudflare`, e `www` rimanda al dominio senza `www`.
-5. Elimina la route di anteprima.
+1. In **DNS**, delete the four A records of `@` and the `www` CNAME.
+2. Right after, add two routes to the tunnel like the preview one, also to `http://caddy:80`: `riccardozuliani.com` (empty subdomain) and `www.riccardozuliani.com`.
+3. In **SSL/TLS → Edge Certificates**, turn on **Always Use HTTPS** and set **Minimum TLS Version** to 1.2.
+4. Check: `curl -I https://riccardozuliani.com` answers `200` with `server: cloudflare`, and `www` redirects to the address without `www`.
+5. Delete the preview route.
 
-L'ordine è obbligato: Cloudflare non accetta una route finché esiste un record con lo stesso nome. Tra il punto 1 e il 2 il sito non risponde.
+The order matters: Cloudflare refuses a route while a record with the same name exists. Between 1 and 2 the site does not respond.
 
-## Tornare indietro
+## Going back
 
-- **Una versione del sito è sbagliata:** in `/opt/riccardozuliani/deploy/.env` aggiungi `WEB_TAG=sha-<commit>` con un commit precedente (primi 7 caratteri), poi `sudo ./update.sh`. Togli la riga per tornare agli aggiornamenti automatici.
-- **Il PC è fuori uso:** in Cloudflare elimina le route di `@` e `www`, e ricrea i record A e CNAME della tabella, in **DNS only**. Il sito torna su GitHub Pages. Se il certificato di GitHub è scaduto nel frattempo, GitHub lo rigenera da **Settings → Pages**.
+- **A version of the site is wrong:** in `/opt/riccardozuliani/deploy/.env` add `WEB_TAG=sha-<commit>` with an earlier commit (first 7 characters), then `sudo ./update.sh`. Remove the line to return to automatic updates.
+- **The PC is out of action:** in Cloudflare, delete the `@` and `www` routes and recreate the A and CNAME records from the table, as **DNS only**. The site returns to GitHub Pages. If GitHub's certificate has expired in the meantime, GitHub renews it from **Settings → Pages**.
 
-## Uso quotidiano
+## Everyday use
 
 ```bash
 cd /opt/riccardozuliani/deploy
-sudo docker compose ps                                  # stato
-sudo docker compose logs -f caddy cloudflared           # log
-sudo ./update.sh                                        # aggiorna subito
-systemctl list-timers riccardozuliani-update.timer      # prossimo controllo
-sudo git pull && sudo ./update.sh                       # dopo una modifica a compose.yml o agli script
+sudo docker compose ps                                  # status
+sudo docker compose logs -f caddy cloudflared           # logs
+sudo ./check-security.sh                                # are the protections active?
+sudo ./update.sh                                        # update now
+systemctl list-timers riccardozuliani-update.timer      # next check
+sudo git pull && sudo ./install.sh                      # after a change to this folder
 ```
 
-Il timer aggiorna solo le immagini. Le modifiche a `compose.yml` e agli script si applicano a mano, così un push non può cambiare da solo cosa gira sul PC.
+Run `install.sh` again if the PC moves from cable to Wi-Fi or back: the firewall accepts SSH only from the network card in use.
 
-## Collegare CRM e form
+The timer only updates the images. Changes to `compose.yml` and the scripts are applied by hand, so a push alone cannot change what runs on the PC itself.
 
-I container del CRM hanno il loro progetto Compose, collegato alla rete esterna `edge` e senza porte pubblicate.
+## Connect the CRM and the form
 
-| Indirizzo | Container | Accesso |
+The CRM's containers have their own Compose project, connected to the external network `edge` and with no published ports.
+
+| Address | Container | Access |
 |---|---|---|
-| `crm.riccardozuliani.com` | `crm-frontend:3000` | Solo tu, con Cloudflare Access |
-| `riccardozuliani.com/webhook/contact` | `contact-intake:8080` | Pubblico, lo usa il form |
+| `crm.riccardozuliani.com` | `crm-frontend:3000` | Only you, through Cloudflare Access |
+| `riccardozuliani.com/webhook/contact` | `contact-intake:8080` | Public, used by the form |
 
-Per aprire il CRM all'esterno, in quest'ordine:
+To open the CRM to the outside, in this order:
 
-1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, policy **Allow** con la sola tua email. Va fatto prima del punto 2, perché chiunque raggiunga BottleCRM può registrarsi.
-2. Nel tunnel aggiungi la route `crm.riccardozuliani.com` verso `http://caddy:80`.
+1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, an **Allow** policy with only your email address. Do this before the next step, because anyone who reaches BottleCRM can sign up.
+2. In the tunnel, add the route `crm.riccardozuliani.com` to `http://caddy:80`. In its additional settings, turn on **Protect with Access** and choose the application from step 1, so the PC itself rejects requests that did not come through Access.
 
-Il percorso del form non richiede altro: passa dalla route del dominio principale.
+The form's address needs nothing else: it uses the main domain's route.
 
-Per altre app: la rotta è un file in `caddy/paths/` (percorso) o in `caddy/hosts/` (sottodominio) ed entra nell'immagine con il push successivo. Usa solo sottodomini di primo livello: il certificato gratuito di Cloudflare non copre `api.crm.riccardozuliani.com`.
+For other apps, the route is a file in `caddy/paths/` (path) or `caddy/hosts/` (subdomain) and enters the image with the next push. Use first-level subdomains only: Cloudflare's free certificate does not cover `api.crm.riccardozuliani.com`.
