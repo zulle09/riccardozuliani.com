@@ -21,7 +21,8 @@ trap finish EXIT
 # Cloudflare's test key: every token passes. Emails go to the worker's log.
 sed -i \
   -e 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA/' \
-  -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' .env
+  -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' \
+  -e "s/^EMAIL_HOST_PASSWORD=.*/EMAIL_HOST_PASSWORD='mailbox \$1 #2'/" .env
 docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
 docker compose up --detach --build --wait
 
@@ -66,6 +67,13 @@ for service in contact-intake crm-frontend; do
         .on('timeout', () => process.exit(0))
         .on('error', () => process.exit(0));" || { echo "$service reaches $target" >&2; exit 1; }
   done
+done
+
+echo "--- Only the worker, which sends the emails, knows the mailbox password"
+for service in $(docker compose config --services); do
+  password=$(docker compose exec -T "$service" printenv EMAIL_HOST_PASSWORD || true)
+  if [ "$service" = crm-worker ]; then expected='mailbox $1 #2'; else expected=; fi
+  [ "$password" = "$expected" ] || { echo "wrong mailbox password in $service" >&2; exit 1; }
 done
 
 echo "--- A form request becomes a lead"

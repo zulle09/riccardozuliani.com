@@ -31,7 +31,11 @@ In the Cloudflare dashboard, **Turnstile → Add widget**: any name, region **Re
 
 ### 2. Start the CRM
 
-In the Hostinger panel, create the mailbox `crm@riccardozuliani.com`, used only by the CRM to send its emails. Hostinger may charge for a second mailbox. Don't use `info@` instead: the CRM has to know the password, so whoever broke into it could read your business email.
+The CRM sends its emails from `info@riccardozuliani.com`, so it needs a password for that mailbox. Don't give it the one you sign in with: create one only for the CRM. In the Hostinger panel, open the domain's **Emails → Mailboxes**, then next to `info@` choose **Options → Third-party app passwords → Generate** and name it `CRM`. Hostinger shows it [only once](https://www.hostinger.com/support/how-to-create-an-app-password-for-hostinger-email/). If your email plan doesn't offer app passwords, the mailbox's own password works too, but then you would have to change it everywhere after a break-in.
+
+**An app password still opens the whole mailbox.** Whoever got hold of it could read your business email and write as you. It cannot open Hostinger's webmail, though, and deleting it on that same page cuts it off at once, without touching your other devices. Do that if the PC is stolen or you suspect that someone got into the CRM.
+
+For the same reason, avoid `info@` as the sign-in address of your Cloudflare, Hostinger, GitHub and Tailscale accounts, and turn on two-factor authentication there: someone who reads that mailbox could ask for a new password.
 
 On the PC:
 
@@ -44,7 +48,7 @@ sudo systemctl link "$PWD/riccardozuliani-crm-update.service"
 sudo systemctl enable --now "$PWD/riccardozuliani-crm-update.timer"
 ```
 
-`EMAIL_HOST_PASSWORD` is the password of `crm@riccardozuliani.com`. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes. The last two lines turn on the weekly updates.
+`EMAIL_HOST_PASSWORD` is the app password you just created. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes. The last two lines turn on the weekly updates.
 
 ### 3. Open it to yourself only
 
@@ -79,7 +83,7 @@ The form appears only when the site is built with the *site key*, and only in th
 |---|---|---|
 | Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, and at most 5 requests per visitor every 10 minutes. In total, 100 an hour from people Turnstile verified and 10 from the rest. The service that receives them runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 10 on purpose: until the hour is over, visitors Turnstile cannot verify would see an error and your email address |
 | CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM sends a link to `info@` | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
-| BottleCRM itself | Runs in containers that cannot reach your home network. It knows only the password of `crm@`, and its pages load nothing from Google | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway |
+| BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, and it answers no web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
 **Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. The disk is encrypted if you chose so in [step 1 of the site guide](../README.md#1-install-the-pc), which also says what happens if someone takes the whole PC.

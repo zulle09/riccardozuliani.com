@@ -25,6 +25,8 @@ x-backend: &backend
     DBUSER: crm_user
     # The app never needs the superuser, which bypasses row-level security.
     POSTGRES_PASSWORD: ""
+    # It opens the whole mailbox, so only the worker, which sends every email, gets it.
+    EMAIL_HOST_PASSWORD: ""
     CELERY_BROKER_URL: redis://crm-redis:6379/0
     CELERY_RESULT_BACKEND: redis://crm-redis:6379/0
     CACHE_URL: redis://crm-redis:6379/1
@@ -92,6 +94,9 @@ services:
   crm-worker:
     <<: *backend
     command: celery -A crm worker --loglevel=info --concurrency=${CELERY_CONCURRENCY:-2}
+    environment:
+      <<: *backend-environment
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD}
     healthcheck:
       test: ["CMD-SHELL", "celery -A crm inspect ping -d celery@$$HOSTNAME"]
       interval: 60s
