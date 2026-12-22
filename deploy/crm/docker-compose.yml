@@ -138,6 +138,7 @@ services:
       PYTHONPATH: /app
     command: ["sh", "-c", "while :; do python /retention.py; sleep 86400; done"]
     volumes:
+      - media:/app/media # It deletes attachments too.
       - ./retention.py:/retention.py:ro
     depends_on:
       crm-backend:

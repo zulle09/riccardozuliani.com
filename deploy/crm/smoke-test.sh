@@ -127,10 +127,11 @@ import django
 
 django.setup()
 from accounts.models import Account
-from common.models import Comment, Org
+from common.models import Attachments, Comment, Org
 from common.tasks import set_rls_context
 from contacts.models import Contact
 from django.contrib.contenttypes.models import ContentType
+from django.core.files.base import ContentFile
 from projects.models import Project
 
 org = Org.objects.get(name="Smoke test")
@@ -147,14 +148,25 @@ for name in ("Babbage", "Hopper"):
             comment=f"{name} note",
             org=org,
         )
+        Attachments.objects.create(
+            content_type=ContentType.objects.get_for_model(record),
+            object_id=record.pk,
+            file_name=f"{name}.txt",
+            attachment=ContentFile(b"offer", name=f"{name}.txt"),
+            org=org,
+        )
     if name == "Babbage":
         for record in records:
             record.delete()
 PY
+files() { docker compose exec -T crm-backend find media -type f -name "$1*" | wc -l; }
 in_database 'Babbage note' >/dev/null
+[ "$(files Babbage)" -eq 3 ]
 retention
 if in_database 'Babbage'; then exit 1; fi
+[ "$(files Babbage)" -eq 0 ]
 [ "$(in_database 'Hopper note' | wc -l)" -eq 3 ]
+[ "$(files Hopper)" -eq 3 ]
 
 echo "--- The weekly update leaves everything running"
 ./update.sh

@@ -24,7 +24,7 @@ you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 
 ## Installation
 
-You need the PC already set up with [the site guide](../README.md) up to step 6, and an x86-64 processor, the only kind BottleCRM publishes images for. The CRM uses about 1–1.5 GB of RAM.
+You need the PC already set up with [the site guide](../README.md) up to step 6, and an x86-64 processor, the only kind BottleCRM publishes images for. The CRM uses about 1–1.5 GB of RAM. Without swap the PC needs at least 4 GB in total.
 
 ### 1. Turnstile
 
