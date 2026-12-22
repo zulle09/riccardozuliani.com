@@ -182,6 +182,8 @@ The CRM's data stays locked. Make the keys on the rest of the disk useless:
 ssh -t user@casa sudo /opt/riccardozuliani/deploy/crm/unlock.sh
 ```
 
+**Before you type the passphrase, be sure the PC is yours and untouched.** If you did not expect the restart, check that the PC is still at home: a thief could start it elsewhere, changed to record what you type, and it would still answer as `casa`. Never unlock a PC that has been in someone else's hands. Reinstall it.
+
 The PC restarts at 04:30 when an update needs it, and after a power cut. While the form is off, visitors see your email address instead, and GitHub emails you (checked three times a day).
 
 ```bash

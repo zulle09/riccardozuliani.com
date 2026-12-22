@@ -25,7 +25,7 @@ jobs:
             # The service is up and refuses anything but a sent form.
             405*) echo "The form works." ;;
             *)
-              echo "::error::The contact form is off. If the PC has restarted: ssh user@casa, then sudo /opt/riccardozuliani/deploy/crm/unlock.sh"
+              echo "::error::The contact form is off. If you did not expect a restart, first make sure the PC is still at home. Then: ssh -t user@casa sudo /opt/riccardozuliani/deploy/crm/unlock.sh"
               exit 1
               ;;
           esac

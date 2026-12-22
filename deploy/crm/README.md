@@ -72,6 +72,7 @@ The form appears only when the site is built with the *site key*, and only in th
 1. On GitHub, **Settings → Secrets and variables → Actions → Variables → New repository variable**: name `PUBLIC_TURNSTILE_SITE_KEY`, value the *site key*.
 2. **Actions → Build home server image → Run workflow**. The PC downloads the new version within 10 minutes.
 3. Send a test request from the site: it must appear among the leads and reach you by email.
+4. Make sure the alert for when the form is off reaches you. GitHub sends it to whoever last turned the check on, so in **Actions → Check the contact form**, open the **…** menu and choose **Disable workflow**, then **Enable workflow**. In your [GitHub notification settings](https://github.com/settings/notifications), emails for Actions must be on.
 
 ## How requests arrive
 
@@ -106,11 +107,11 @@ Links in the estimates and invoices sent from the CRM don't open for clients, be
 
 ### Where the data is
 
-Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored with the requests.
+Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored.
 
 All of this, the attachments, the settings and the mailbox password are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
 
-- **The technical logs.** They leave out what they can, but an error can quote an address or another detail, and the sign-in log has your own IP address. They hold 30 MB per container, then the oldest lines go.
+- **The technical logs.** They leave out what they can, but an error can quote an address or another detail, and the log of sign-ins to the CRM can hold your own IP address. They hold 30 MB per container, then the oldest lines go.
 - **The CRM's own keys** (database, sessions, Turnstile), which Docker saves with the containers. Without the database they open nothing.
 
 The storage protects a PC that is off. While the CRM runs it is open, like on any computer in use.
@@ -123,7 +124,7 @@ The storage protects a PC that is off. While the CRM runs it is open, like on an
 2. the project, the deal, the contact, the account and the lead;
 3. the emails, and the backups that contain them.
 
-The order matters: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices.
+The order matters: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices. To clear the old technical logs too, run `sudo docker compose up -d --force-recreate`.
 
 ## Daily use
 
@@ -132,6 +133,8 @@ The order matters: when a project is deleted, BottleCRM keeps its tasks and logg
 ```bash
 ssh -t user@casa sudo /opt/riccardozuliani/deploy/crm/unlock.sh
 ```
+
+**Before you type the passphrase, be sure the PC is yours and untouched.** If you did not expect the restart, check that the PC is still at home: a thief could start it elsewhere, changed to record what you type, and it would still answer as `casa`. Never unlock a PC that has been in someone else's hands. Reinstall it.
 
 ```bash
 cd /opt/riccardozuliani/deploy/crm
