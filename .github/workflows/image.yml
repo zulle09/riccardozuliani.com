@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Weekly, so fixes in the Caddy base image reach the PC without a push.
+    - cron: "17 3 * * 1"
   workflow_dispatch:
 
 permissions:

@@ -32,13 +32,14 @@ report "SSH with a key only, no root"
 lan_address="$(ip route get 1.1.1.1 | sed -n 's/.* src \([^ ]*\).*/\1/p')"
 router="$(ip route show default | awk '{print $3; exit}')"
 [[ "$(iptables -S DOCKER-USER)" == *"-d 192.168.0.0/16 -i br-+ ! -o br-+ -j REJECT"* ]] &&
-  ! in_container nc -z -w 2 "$router" 80 && ! in_container nc -z -w 2 "$lan_address" 22
+  ! in_container nc -z -w 2 "$router" 80 && ! in_container nc -z -w 2 "$router" 53 &&
+  ! in_container nc -z -w 2 "$lan_address" 22
 report "containers cannot reach the home network"
 
 in_container nc -z -w 5 www.cloudflare.com 443
 report "containers can reach the internet"
 
-[[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /)")" == *crypt* ]]
+[[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /)" 2>/dev/null)" == *crypt* ]]
 report "disk encrypted"
 
 [ "$(systemctl is-enabled unattended-upgrades)" = enabled ]

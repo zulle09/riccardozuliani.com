@@ -38,7 +38,7 @@ No system is impossible to break into. The goal here is that there is nothing to
 | Tailscale: only your devices, only to SSH on this PC | Remote access by anyone else; the PC cannot connect to your devices either |
 | CRM behind Cloudflare Access | Anyone without your email address, before they even see the sign-in page |
 | Encrypted disk | Reading the CRM's data and the passwords from a disk that is removed, sold or thrown away |
-| Automatic updates, with a restart at 04:30 when needed | Flaws that already have a fix |
+| Automatic updates for Ubuntu, Docker, Tailscale, cloudflared, Caddy and the site, with a restart at 04:30 when needed | Flaws that already have a fix |
 
 Three things are up to you:
 
@@ -48,6 +48,8 @@ Three things are up to you:
 
 What remains, even with all of this:
 
+- **The CRM's containers do not update themselves.** BottleCRM, its database and the form service change only when you follow the update steps in the CRM guide, so check for a new version about once a month.
+- **A stolen GitHub login or token** can change the site. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
 - **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. It would not open the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
 - **Someone who takes the whole PC**, not just the disk, may get to the data, because the PC unlocks the disk by itself. Step 1 has the stricter alternative.
@@ -56,10 +58,12 @@ What remains, even with all of this:
 
 ## 1. Install the PC
 
-1. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Two choices matter during the installation:
+The PC needs a 64-bit Intel or AMD processor (x86-64), because BottleCRM is not published for ARM.
+
+1. In the BIOS, before installing: turn on **Secure Boot** and the **TPM 2.0** (also called fTPM or PTT), which the disk encryption relies on, and set the PC to turn on by itself after a power cut (usually "Restore on AC power loss").
+2. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Two choices matter during the installation:
    - **Disk:** under the option that uses the entire disk, select **Set up this disk as an LVM group** and **Encrypt the LVM group with LUKS**. Do it now, because it is hard to add later. Keep the passphrase in your password manager: without it, the data cannot be recovered.
    - **SSH:** turn on **OpenSSH server**.
-2. In the BIOS, set the PC to turn on by itself after a power cut (usually "Restore on AC power loss").
 3. Connect the PC to the router with a cable.
 4. From the Mac, on the same network, copy your SSH key to the PC. `user` is the name you chose during installation; `hostname -I` on the PC shows the address.
 
@@ -92,6 +96,20 @@ Keep this window open until you have tried remote access (below) from a new one.
 
 If the token is wrong, correct `TUNNEL_TOKEN` in `/opt/riccardozuliani/deploy/.env` and run `sudo ./update.sh` from that folder. Up to here the public site has not changed.
 
+### Getting in from outside
+
+With Tailscale on, from any network:
+
+```bash
+ssh user@casa
+```
+
+Try it right away with the Mac on your phone's hotspot. To see the PC's copy of the site before it is public: `ssh -L 8080:localhost:8080 user@casa`, then open `http://localhost:8080`.
+
+- The PC's Tailscale access does not expire. The Mac's has to be renewed in the app every 180 days.
+- If you lose the Mac, remove it from [Machines](https://login.tailscale.com/admin/machines) and delete its key from `~/.ssh/authorized_keys` on the PC.
+- Keep a second way in by adding the key of another device. If the PC is off or has no internet, someone still has to be at home.
+
 ### Let the PC unlock its disk by itself
 
 An encrypted disk asks for its passphrase at every start, so the PC would stay off after a power cut or an automatic restart. The PC's security chip (TPM 2.0) can unlock it instead. These are the steps from [Ubuntu's guide](https://ubuntu.com/server/docs/how-to/security/tpm-backed-luks-decryption-with-clevis/); do them with a screen and keyboard connected:
@@ -112,20 +130,6 @@ After a BIOS update the PC may ask for the passphrase again. Type it, then repea
 echo 'Unattended-Upgrade::Automatic-Reboot "false";' | sudo tee /etc/apt/apt.conf.d/60manual-restart
 ```
 
-### Getting in from outside
-
-With Tailscale on, from any network:
-
-```bash
-ssh user@casa
-```
-
-Try it right away with the Mac on your phone's hotspot. To see the PC's copy of the site before it is public: `ssh -L 8080:localhost:8080 user@casa`, then open `http://localhost:8080`.
-
-- The PC's Tailscale access does not expire. The Mac's has to be renewed in the app every 180 days.
-- If you lose the Mac, remove it from [Machines](https://login.tailscale.com/admin/machines) and delete its key from `~/.ssh/authorized_keys` on the PC.
-- Keep a second way in by adding the key of another device. If the PC is off or has no internet, someone still has to be at home.
-
 ## 4. Move the DNS to Cloudflare
 
 The tunnel needs Cloudflare to manage the domain's DNS. The domain stays registered at Hostinger. In this step you **copy the records exactly as they are**: the site stays on GitHub Pages and the email on Hostinger.
@@ -142,17 +146,21 @@ The tunnel needs Cloudflare to manage the domain's DNS. The domain stays registe
    | CNAME | `hostingermail-a._domainkey` | `hostingermail-a.dkim.mail.hostinger.com` | DNS only |
 
    This table was read from outside and is not complete. In the Hostinger panel, also look for the other `hostingermail-…._domainkey` records, `_dmarc`, `autodiscover` and `autoconfig`.
+
+   If there is no `_dmarc` record, add a TXT record with that name and the value `v=DMARC1; p=none`. After two weeks of email working normally, change it to `v=DMARC1; p=quarantine`, so messages forged in your name go to spam.
 3. In Hostinger, replace the nameservers with the two Cloudflare gives you. DNSSEC is not active, so there is nothing else to turn off.
 4. When the domain shows as **Active** (up to 24 hours), send an email to `info@riccardozuliani.com` and reply from it: both directions must work.
 
-Then two Cloudflare settings:
+Then four Cloudflare settings. The first two keep the site as private as its privacy notice says:
 
+- **Web Analytics → Manage RUM Settings → Disable.** Cloudflare turns it on by itself for free domains and adds its own script to your pages. Trust the setting, not the page: visitors from the EU do not get the script by default, so you would not see it from Italy.
+- **Bot Fight Mode: leave it off.** It sets a cookie in every visitor's browser.
 - **Security → Settings → Email Address Obfuscation: Off.** It is on by default and rewrites the email addresses in the site's HTML.
 - **Caching → Configuration → Browser Cache TTL: Respect Existing Headers.** Otherwise Cloudflare can extend the 10 minutes set by Caddy, and an updated CV would show up late.
 
 ## 5. Try the preview
 
-In the tunnel: **Routes → Add route → Published application**, hostname `anteprima.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://anteprima.riccardozuliani.com`: this is the site served by the home PC.
+In the tunnel: **Routes → Add route → Published application**, hostname `preview.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://preview.riccardozuliani.com`: this is the site served by the home PC.
 
 ## 6. Move the domain to the PC
 
@@ -178,7 +186,14 @@ sudo docker compose logs -f caddy cloudflared           # logs
 sudo ./check-security.sh                                # are the protections active?
 sudo ./update.sh                                        # update now
 systemctl list-timers riccardozuliani-update.timer      # next check
-sudo git pull && sudo ./install.sh                      # after a change to this folder
+```
+
+After a change to this folder, read it before applying it, because these scripts run as root:
+
+```bash
+sudo git fetch
+sudo git diff HEAD origin/main -- .                     # anything you do not recognise? stop here
+sudo git merge --ff-only origin/main && sudo ./install.sh
 ```
 
 Run `install.sh` again if the PC moves from cable to Wi-Fi or back: the firewall accepts SSH only from the network card in use.
@@ -196,7 +211,7 @@ The CRM's containers have their own Compose project, connected to the external n
 
 To open the CRM to the outside, in this order:
 
-1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, an **Allow** policy with only your email address. Do this before the next step, because anyone who reaches BottleCRM can sign up.
+1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, an **Allow** policy with only your email address. Do this before the next step, because anyone who reaches BottleCRM can sign up. New Cloudflare accounts ask you to sign in here with the Cloudflare account itself, so allow the email address of that account. Zero Trust may ask for a payment method even on the Free plan.
 2. In the tunnel, add the route `crm.riccardozuliani.com` to `http://caddy:80`. In its additional settings, turn on **Protect with Access** and choose the application from step 1, so the PC itself rejects requests that did not come through Access.
 
 The form's address needs nothing else: it uses the main domain's route.

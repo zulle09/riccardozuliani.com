@@ -1,4 +1,5 @@
 {
+  "dns": ["1.1.1.1", "9.9.9.9"],
   "no-new-privileges": true,
   "log-driver": "json-file",
   "log-opts": { "max-size": "10m", "max-file": "3" }
