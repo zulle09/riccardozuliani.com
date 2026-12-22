@@ -143,6 +143,11 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
     transition: background-color var(--dur-fast) ease;
   }
 
+  /* Without JS the whole nav is on show, Contact included. */
+  :global(.no-js) .contact-link {
+    display: none;
+  }
+
   .contact-link:hover {
     border-color: var(--accent-strong);
     background: var(--accent-strong);
