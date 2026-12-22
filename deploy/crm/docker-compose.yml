@@ -1,0 +1,171 @@
+# BottleCRM plus the service that feeds it the site's contact form. See README.md.
+#
+# Adapted from docker/production/docker-compose.yml in django-crm/Django-CRM (v1.45.1), without
+# its Caddy: the site's Caddy reaches `crm-frontend` and `contact-intake` over the shared `edge`
+# network. No port is published, and the two containers that receive traffic from outside reach the
+# API but neither the database nor Redis.
+name: crm
+
+x-backend: &backend
+  image: ghcr.io/django-crm/bottlecrm-backend:${BOTTLECRM_VERSION:?run create-env.sh first}
+  restart: unless-stopped
+  env_file: .env
+  environment: &backend-environment
+    DEBUG: "False"
+    ALLOWED_HOSTS: crm-backend,localhost,${API_DOMAIN}
+    DOMAIN_NAME: https://${API_DOMAIN}
+    FRONTEND_URL: https://${APP_DOMAIN}
+    CORS_ALLOWED_ORIGINS: https://${APP_DOMAIN}
+    CSRF_TRUSTED_ORIGINS: https://${API_DOMAIN}
+    TRUST_PROXY_SSL_HEADER: "True"
+    NUM_PROXIES: "1"
+    DBHOST: crm-db
+    DBPORT: "5432"
+    DBNAME: crm_db
+    DBUSER: crm_user
+    # The app never needs the superuser, which bypasses row-level security.
+    POSTGRES_PASSWORD: ""
+    # It opens the whole mailbox, so only the worker, which sends every email, gets it.
+    EMAIL_HOST_PASSWORD: ""
+    CELERY_BROKER_URL: redis://crm-redis:6379/0
+    CELERY_RESULT_BACKEND: redis://crm-redis:6379/0
+    CACHE_URL: redis://crm-redis:6379/1
+  volumes:
+    - media:/app/media
+
+services:
+  contact-intake:
+    build: ../contact-intake
+    restart: unless-stopped
+    environment:
+      CRM_URL: http://crm-backend:8000
+      LEAD_WEBHOOK_ID: ${LEAD_WEBHOOK_ID:-}
+      LEAD_WEBHOOK_KEY: ${LEAD_WEBHOOK_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    read_only: true
+    cap_drop: [ALL]
+    volumes:
+      - outbox:/data
+    networks: [api, edge]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+
+  crm-frontend:
+    image: ghcr.io/django-crm/bottlecrm-frontend:${BOTTLECRM_VERSION}
+    restart: unless-stopped
+    environment:
+      PUBLIC_DJANGO_API_URL: http://crm-backend:8000
+      RELAY_SECRET: ${RELAY_SECRET:?run create-env.sh first}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      ADDRESS_HEADER: X-Forwarded-For
+      XFF_DEPTH: "1"
+    networks: [api, edge]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    depends_on:
+      crm-backend:
+        condition: service_healthy
+
+  crm-backend:
+    <<: *backend
+    networks: [default, api]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz/', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      # The first start applies every migration.
+      start_period: 300s
+    depends_on:
+      crm-db:
+        condition: service_healthy
+      crm-redis:
+        condition: service_healthy
+
+  crm-worker:
+    <<: *backend
+    command: celery -A crm worker --loglevel=info --concurrency=${CELERY_CONCURRENCY:-2}
+    environment:
+      <<: *backend-environment
+      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A crm inspect ping -d celery@$$HOSTNAME"]
+      interval: 60s
+      timeout: 20s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    depends_on:
+      crm-backend:
+        condition: service_healthy
+
+  # Exactly one of these, or every scheduled job runs more than once.
+  crm-beat:
+    <<: *backend
+    command: celery -A crm beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    depends_on:
+      crm-backend:
+        condition: service_healthy
+
+  # Deletes website requests after the periods stated in the site's privacy notice, once a day.
+  crm-retention:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      DJANGO_SETTINGS_MODULE: crm.settings
+      PYTHONPATH: /app
+    command: ["sh", "-c", "while :; do python /retention.py; sleep 86400; done"]
+    volumes:
+      - ./retention.py:/retention.py:ro
+    depends_on:
+      crm-backend:
+        condition: service_healthy
+
+  crm-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: crm_db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run create-env.sh first}
+      DBPASSWORD: ${DBPASSWORD:?run create-env.sh first}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/init-db.sh:ro
+    healthcheck:
+      # Over TCP: the first-boot setup server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d crm_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  crm-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  api:
+  # Created once on the server and shared with the site's Caddy.
+  edge:
+    external: true
+
+volumes:
+  postgres_data:
+  redis_data:
+  media:
+  outbox:

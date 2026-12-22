@@ -51,7 +51,7 @@ What remains, even with all of this:
 - **BottleCRM does not update itself.** It changes only when you follow the update steps in the CRM guide, so check for a new version about once a month.
 - **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow".
 - **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
-- **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. It would not open the way to the home network.
+- **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. At worst, one in BottleCRM also exposes the `info@` mailbox, because the CRM sends its emails from there. Neither opens the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
 - **Someone who takes the whole PC**, not just the disk, may get to the data, because the PC unlocks the disk by itself. Step 1 has the stricter alternative.
 - **Cloudflare can read the traffic**, form messages and CRM pages included, because it handles HTTPS before the tunnel. In return, visitors never see your home address.
@@ -216,5 +216,7 @@ To open the CRM to the outside, in this order:
 2. In the tunnel, add the route `crm.riccardozuliani.com` to `http://caddy:80`. In its additional settings, turn on **Protect with Access** and choose the application from step 1, so the PC itself rejects requests that did not come through Access.
 
 The form's address needs nothing else: it uses the main domain's route.
+
+To install the CRM and turn on the form, follow [`crm/README.md`](crm/README.md).
 
 For other apps, the route is a file in `caddy/paths/` (path) or `caddy/hosts/` (subdomain) and enters the image with the next push. Use first-level subdomains only: Cloudflare's free certificate does not cover `api.crm.riccardozuliani.com`.

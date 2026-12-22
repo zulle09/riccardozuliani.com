@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# Public key. Without it the site is built without the contact form (astro.config.mjs).
+ARG PUBLIC_TURNSTILE_SITE_KEY
 RUN npm run build
 
 FROM caddy:2-alpine

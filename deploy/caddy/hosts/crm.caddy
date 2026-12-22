@@ -1,0 +1,7 @@
+http://crm.riccardozuliani.com {
+	# BottleCRM's pages load its maker's Google Analytics, which would get the address and title
+	# of every page opened here, and Google Fonts. With this policy the browser runs, calls and
+	# styles only with what the CRM itself serves, and no other site can show the CRM in a frame.
+	header >Content-Security-Policy "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'"
+	import app_proxy crm-frontend:3000
+}

@@ -1,0 +1,9 @@
+[Unit]
+Description=Update the containers around the CRM every week
+
+[Timer]
+OnCalendar=Sun 05:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

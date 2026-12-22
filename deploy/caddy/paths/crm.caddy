@@ -1,0 +1,10 @@
+# The site's contact form. Public on purpose; the CRM itself is behind Cloudflare Access.
+handle /webhook/contact {
+	import app_proxy contact-intake:8080
+}
+
+# BottleCRM cannot run under a path (its redirects and links start at /), so these lead to it.
+@crm path /crm /crm/* /admin /admin/*
+handle @crm {
+	redir https://crm.riccardozuliani.com/
+}

@@ -1,0 +1,123 @@
+"""Deletes website requests once the periods promised in the privacy notice have passed.
+
+Runs once a day in BottleCRM's own image (the `crm-retention` service). Only leads tied to the
+website's lead webhook are deleted. What BottleCRM leaves behind is cleared for every deleted
+lead, also the ones deleted by hand. The periods must match `privacySections` in
+src/data/profile.ts and deploy/contact-intake/server.mjs, which also sets the title prefix and
+the "Verified" and "Received" lines.
+"""
+
+import os
+from datetime import timedelta
+
+import django
+
+django.setup()
+
+from automation.models import AutomationRun
+from django.contrib.contenttypes.models import ContentType
+from django.db.models import Q
+from django.utils import timezone
+
+from common.models import (
+    Activity,
+    Attachments,
+    Comment,
+    CommentFiles,
+    Notification,
+    PortalAccessToken,
+)
+from common.portal_tokens import resolve_portal_org
+from common.tasks import set_rls_context
+from leads.models import Lead, LeadIntake, LeadIntakeEvent
+
+UNVERIFIED_PREFIX = "[Unverified] "
+UNVERIFIED_DAYS = 30
+REQUEST_DAYS = 730
+
+
+def delete_leftovers(org_id, webhook_id, now):
+    """Clear what still names or quotes a person once their lead is gone.
+
+    BottleCRM links these rows to a lead by its id alone, so deleting the lead keeps them.
+    """
+    leads = Lead.objects.filter(org_id=org_id).values("pk")
+    on_leads = {
+        "org_id": org_id,
+        "content_type": ContentType.objects.get_for_model(Lead),
+    }
+
+    comments = Comment.objects.filter(**on_leads).exclude(object_id__in=leads)
+    attachments = Attachments.objects.filter(**on_leads).exclude(object_id__in=leads)
+    for row in CommentFiles.objects.filter(comment__in=comments):
+        row.comment_file.delete(save=False)
+    for row in attachments:
+        row.attachment.delete(save=False)
+
+    of_leads = {"org_id": org_id, "entity_type": "Lead"}
+    leftovers = [
+        comments,
+        attachments,
+        Notification.objects.filter(**of_leads).exclude(entity_id__in=leads),
+        Activity.objects.filter(**of_leads).exclude(entity_id__in=leads),
+        AutomationRun.objects.filter(org_id=org_id, object_key="lead").exclude(
+            record_id__in=leads
+        ),
+        # The webhook's log keeps a copy of each request. A day's grace, because a repeated
+        # delivery is recognized by its row here.
+        LeadIntakeEvent.objects.filter(
+            org_id=org_id,
+            intake_id=webhook_id,
+            lead=None,
+            received_at__lt=now - timedelta(days=1),
+        ),
+    ]
+    return sum(rows.delete()[0] for rows in leftovers)
+
+
+def main():
+    webhook_id = os.environ.get("LEAD_WEBHOOK_ID", "")
+    if not webhook_id:
+        print("retention: LEAD_WEBHOOK_ID is empty, nothing to do")
+        return
+    org_id = resolve_portal_org(webhook_id, PortalAccessToken.LEAD_INTAKE)
+    if org_id is None:
+        raise SystemExit("retention: LEAD_WEBHOOK_ID is not a webhook of this CRM")
+    set_rls_context(org_id)
+
+    now = timezone.now()
+    # "assigned" is the status of a lead nobody has worked on yet.
+    unverified = Q(
+        title__startswith=UNVERIFIED_PREFIX,
+        status="assigned",
+        last_enquiry_at__lt=now - timedelta(days=UNVERIFIED_DAYS),
+    )
+    old = Q(updated_at__lt=now - timedelta(days=REQUEST_DAYS))
+    website = Lead.objects.filter(
+        org_id=org_id, external_source=f"intake:{webhook_id}"
+    )
+    # A repeat enquiry joins the existing lead and leaves its title alone, so a lead that started
+    # unverified can hold a verified request.
+    # The text ends with the lines contact-intake adds; anything above them is the sender's own.
+    has_verified = website.filter(
+        interactions__body__regex=r"\nVerified: yes\nReceived: [^\n]*$"
+    )
+    expired = website.filter(old) | website.filter(unverified).exclude(
+        pk__in=has_verified.values("pk")
+    )
+    count = 0
+    for lead in expired.distinct():
+        lead.delete()
+        count += 1
+
+    leftovers = delete_leftovers(org_id, webhook_id, now)
+
+    # BottleCRM drops log rows older than 30 days only when the next request arrives, which on
+    # a quiet site can take long.
+    LeadIntake.objects.get(pk=webhook_id, org_id=org_id).drop_old_events()
+    print(
+        f"retention: {count} expired requests deleted, {leftovers} leftovers cleared"
+    )
+
+
+main()
