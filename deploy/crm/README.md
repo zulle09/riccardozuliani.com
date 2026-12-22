@@ -142,16 +142,28 @@ sudo docker compose ps                          # contact-intake "unhealthy" = r
 sudo docker compose logs -f contact-intake      # what arrived, without personal data
 ```
 
-**Backup.** Keep these three things outside the PC: the database, the attachments and `.env`, whose passwords cannot be generated again. They hold personal data and keys, so these commands encrypt them with a passphrase that `gpg` asks for:
+**Backup.** Keep two things outside the PC: the database and the attachments. They hold personal data, so these commands encrypt them with a passphrase that `gpg` asks for:
 
 ```bash
 export GPG_TTY=$(tty); sudo -v
 sudo docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db | gpg -c -o ~/crm.dump.gpg
 sudo docker compose exec -T crm-backend tar -cf - -C /app/media . | gpg -c -o ~/crm-media.tar.gpg
-sudo cat .env | gpg -c -o ~/crm-env.gpg
 ```
 
-A backup still holds requests that the CRM has since deleted. **Delete backups older than 90 days**: the privacy notice promises it.
+`.env` needs no backup: a new installation makes new keys, and the rest comes from Cloudflare, Hostinger and the CRM. A backup still holds requests that the CRM has since deleted. **Delete backups older than 90 days**: the privacy notice promises it.
+
+**Restoring a backup** replaces everything in the CRM. On a new PC, first do [step 2](#2-start-the-crm) of the installation, with the latest `BOTTLECRM_VERSION` in `.env`. Copy the two files to your home folder on the PC, then:
+
+```bash
+export GPG_TTY=$(tty); sudo -v
+sudo docker compose stop && sudo docker compose up -d --wait crm-db
+gpg -d ~/crm.dump.gpg | sudo docker compose exec -T crm-db pg_restore -U postgres --clean --if-exists --create --exit-on-error -d postgres
+sudo docker compose up -d --wait
+gpg -d ~/crm-media.tar.gpg | sudo docker compose exec -T crm-backend tar -xf - -C /app/media
+```
+
+- **On a new PC, connect the form again.** In **Settings → Lead capture**, open the website's webhook and press **Replace key**. Put the code in its address and the new key in `.env`, as in [step 4](#4-connect-the-form), then run `sudo docker compose up -d`. Don't create another webhook: the daily job finds the website's old requests by this one.
+- **Delete again** whoever you had deleted by hand after the backup was made.
 
 **Changing the app password.** Put the new one in `/srv/crm/email-password` with `sudo nano`, then run `sudo docker compose restart crm-worker`.
 

@@ -172,7 +172,7 @@ The CRM's data stays locked. Make the keys on the rest of the disk useless:
 1. In Tailscale, remove `casa` from [Machines](https://login.tailscale.com/admin/machines).
 2. In Cloudflare, delete the tunnel. Then bring the site back on GitHub Pages as in "Going back".
 3. In Hostinger, delete the CRM's app password. In Cloudflare, replace the Turnstile secret key.
-4. On the new PC, let `create-env.sh` make new keys for the CRM. Don't bring back the old `.env` from a backup.
+4. On the new PC, install the CRM again, with new keys, and restore its backup as described in the [CRM guide](crm/README.md#daily-use).
 
 ## Everyday use
 

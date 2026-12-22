@@ -11,13 +11,17 @@ if [ -L .env ] || [ -e /srv/crm ]; then
 fi
 CRM_DATA="$(mktemp -d)" # An ordinary folder in place of the encrypted storage.
 export CRM_DATA
+backup="$(mktemp -d)"
+empty_storage() {
+  # The containers' files belong to other users.
+  docker run --rm --volume "$CRM_DATA:/data" redis:7-alpine find /data -mindepth 1 -delete
+}
 finish() {
   status=$?
   if [ "$status" -ne 0 ]; then docker compose ps; docker compose logs --tail 40; fi
   docker compose down --volumes --timeout 5
-  # The containers' files belong to other users.
-  docker run --rm --volume "$CRM_DATA:/data" redis:7-alpine find /data -mindepth 1 -delete
-  rm -rf .env "$CRM_DATA"
+  empty_storage
+  rm -rf .env "$CRM_DATA" "$backup"
 }
 trap finish EXIT
 
@@ -170,4 +174,22 @@ if in_database 'Babbage'; then exit 1; fi
 
 echo "--- The weekly update leaves everything running"
 ./update.sh
+
+echo "--- A backup brings everything back on a new installation with new keys"
+docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db >"$backup/crm.dump"
+docker compose exec -T crm-backend tar -cf - -C /app/media . >"$backup/crm-media.tar"
+old_keys="$(grep -E '^(SECRET_KEY|DBPASSWORD)=' .env)"
+docker compose down --volumes --timeout 5
+empty_storage
+./create-env.sh <<<"$mail_password"
+[ "$(grep -E '^(SECRET_KEY|DBPASSWORD)=' .env)" != "$old_keys" ]
+docker compose up --detach --wait
+if in_database 'Hopper'; then exit 1; fi
+docker compose stop && docker compose up --detach --wait crm-db
+docker compose exec -T crm-db pg_restore -U postgres --clean --if-exists --create --exit-on-error \
+  -d postgres <"$backup/crm.dump"
+docker compose up --detach --wait
+docker compose exec -T crm-backend tar -xf - -C /app/media <"$backup/crm-media.tar"
+[ "$(in_database 'Hopper note' | wc -l)" -eq 3 ]
+[ "$(files Hopper)" -eq 3 ]
 echo "All checks passed."
