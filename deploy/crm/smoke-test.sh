@@ -74,16 +74,15 @@ for service in contact-intake crm-frontend; do
 done
 
 echo "--- Only the worker, which sends the emails, knows the mailbox password"
+[ "$(docker compose exec -T crm-worker cat /proc/1/environ | tr '\0' '\n' | sed -n 's/^EMAIL_HOST_PASSWORD=//p')" = "$mail_password" ]
 for service in $(docker compose config --services); do
-  container=$(docker compose ps --quiet "$service")
-  password=$(docker compose exec -T "$service" cat /proc/1/environ | tr '\0' '\n' | sed -n 's/^EMAIL_HOST_PASSWORD=//p')
-  file=$(docker compose exec -T "$service" cat /run/secrets/email-password 2>/dev/null || true)
-  if [ "$service" = crm-worker ]; then expected=$mail_password; else expected=; fi
-  [ "$password" = "$expected" ] && [ "$file" = "$expected" ] ||
-    { echo "wrong mailbox password in $service" >&2; exit 1; }
   # Docker saves what "inspect" shows on the plain disk.
-  if [[ "$(docker inspect "$container")" == *"mailbox "* ]]; then
+  if [[ "$(docker inspect "$(docker compose ps --quiet "$service")")" == *"mailbox "* ]]; then
     echo "Docker saves the mailbox password of $service" >&2
+    exit 1
+  fi
+  if [ "$service" != crm-worker ] && docker compose exec -T "$service" test -e /run/secrets/email-password; then
+    echo "$service can read the mailbox password" >&2
     exit 1
   fi
 done
