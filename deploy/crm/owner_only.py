@@ -1,9 +1,11 @@
 """BottleCRM's settings, plus one rule: only OWNER_EMAIL can sign in.
 
 BottleCRM has no setting to turn sign-up off. `crm-backend`, the container that answers sign-ins,
-loads this file in place of `crm.settings`. Every way in saves one of the records below before it
-gives access, so refusing to save them for anyone else (the API answers 403) means no sign-in
-email, no new account, no session and no invited colleague, with an emailed link, a code or Google.
+loads this file in place of `crm.settings`. For any other address it refuses to save the records
+that sign-in and invitations need (the API answers 403), so no email goes out and no account is
+made, with a link, a code or Google. An account that exists anyway, such as one from a restored
+backup, counts as disabled: its password and open sessions stop working. Only an API token it had
+already made would still work.
 """
 
 import os
@@ -20,9 +22,9 @@ class OwnerOnly(AppConfig):
 
     def ready(self):
         from django.apps import apps
-        from django.db.models.signals import pre_save
+        from django.db.models.signals import post_init, pre_save
 
-        # An existing account is saved too at each sign-in, to note the time.
+        post_init.connect(disable_others, sender=apps.get_model("common", "User"))
         for model in ("User", "MagicLinkToken"):
             pre_save.connect(refuse_others, sender=apps.get_model("common", model))
         # Sign-in codes for clients, to a support portal that is not used here.
@@ -35,6 +37,16 @@ def refuse(**kwargs):
     raise PermissionDenied("Only the owner of this CRM can sign in.")
 
 
+def is_owner(record):
+    return record.email.strip().lower() == OWNER_EMAIL
+
+
 def refuse_others(instance, **kwargs):
-    if instance.email.strip().lower() != OWNER_EMAIL:
+    if not is_owner(instance):
         refuse()
+
+
+def disable_others(instance, **kwargs):
+    # A query can leave the address out, and reading it here would start another one.
+    if "email" in instance.__dict__ and not is_owner(instance):
+        instance.is_active = False
