@@ -4,6 +4,9 @@
 # its Caddy: the site's Caddy reaches `crm-frontend` and `contact-intake` over the shared `edge`
 # network. No port is published, and the two containers that receive traffic from outside reach the
 # API but neither the database nor Redis.
+#
+# Everything the CRM saves is on the encrypted storage at /srv/crm, and so is .env. Docker keeps
+# each container's environment and logs outside it: see "Security and privacy" in README.md.
 name: crm
 
 x-backend: &backend
@@ -25,13 +28,15 @@ x-backend: &backend
     DBUSER: crm_user
     # The app never needs the superuser, which bypasses row-level security.
     POSTGRES_PASSWORD: ""
-    # It opens the whole mailbox, so only the worker, which sends every email, gets it.
-    EMAIL_HOST_PASSWORD: ""
+    # Without the text searched in the CRM, which the default format logs.
+    GUNICORN_CMD_ARGS: --access-logformat '%(t)s %(m)s %(U)s %(s)s'
     CELERY_BROKER_URL: redis://crm-redis:6379/0
     CELERY_RESULT_BACKEND: redis://crm-redis:6379/0
     CACHE_URL: redis://crm-redis:6379/1
   volumes:
     - media:/app/media
+  # Large uploads pass through here.
+  tmpfs: /tmp
 
 services:
   contact-intake:
@@ -93,10 +98,16 @@ services:
 
   crm-worker:
     <<: *backend
-    command: celery -A crm worker --loglevel=info --concurrency=${CELERY_CONCURRENCY:-2}
-    environment:
-      <<: *backend-environment
-      EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD}
+    # The mailbox password opens the whole mailbox, so only this container, which sends every
+    # email, gets it, and from a file: Docker would save a variable on the plain disk.
+    # At the info level the log would name the people estimates are sent to.
+    command:
+      - sh
+      - -c
+      - >-
+        export EMAIL_HOST_PASSWORD="$$(cat /run/secrets/email-password)";
+        exec celery -A crm worker --loglevel=warning --concurrency=${CELERY_CONCURRENCY:-2}
+    secrets: [email-password]
     healthcheck:
       test: ["CMD-SHELL", "celery -A crm inspect ping -d celery@$$HOSTNAME"]
       interval: 60s
@@ -111,7 +122,9 @@ services:
   # Exactly one of these, or every scheduled job runs more than once.
   crm-beat:
     <<: *backend
-    command: celery -A crm beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    command: celery -A crm beat --loglevel=info --schedule=/schedule/celerybeat
+    volumes:
+      - schedule:/schedule
     depends_on:
       crm-backend:
         condition: service_healthy
@@ -125,6 +138,7 @@ services:
       PYTHONPATH: /app
     command: ["sh", "-c", "while :; do python /retention.py; sleep 86400; done"]
     volumes:
+      - media:/app/media # It deletes attachments too.
       - ./retention.py:/retention.py:ro
     depends_on:
       crm-backend:
@@ -132,6 +146,8 @@ services:
 
   crm-db:
     image: postgres:16-alpine
+    # Errors without the rows and statements they are about.
+    command: postgres -c log_error_verbosity=terse -c log_min_error_statement=panic
     restart: unless-stopped
     environment:
       POSTGRES_DB: crm_db
@@ -164,8 +180,19 @@ networks:
   edge:
     external: true
 
+secrets:
+  email-password:
+    file: ${CRM_DATA:-/srv/crm}/email-password
+
+# While the storage is locked these folders do not exist, so nothing starts on an empty database.
 volumes:
   postgres_data:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/postgres" }
   redis_data:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/redis" }
   media:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/media" }
   outbox:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/outbox" }
+  schedule:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/schedule" }

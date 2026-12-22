@@ -58,6 +58,15 @@ http://riccardozuliani.com, http://preview.riccardozuliani.com, http://localhost
 
 	handle_errors {
 		root * /srv
+		# The CRM is off. The form's script says so by itself; this is for browsers without it.
+		@form {
+			path /webhook/contact
+			not header Accept *application/json*
+			file /contact/error/index.html
+		}
+		handle @form {
+			redir * /contact/error/ 303
+		}
 		@page file /404.html
 		handle @page {
 			rewrite * /404.html

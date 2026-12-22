@@ -13,6 +13,7 @@ you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 | `docker-compose.yml` | BottleCRM, its database, `contact-intake` and the daily cleanup |
 | `create-env.sh` | Creates `.env` with generated passwords |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
+| `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
 | `smoke-test.sh` | Tests the whole path from form to lead; runs in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
@@ -23,7 +24,7 @@ you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 
 ## Installation
 
-You need the PC already set up with [the site guide](../README.md) up to step 6, and an x86-64 processor, the only kind BottleCRM publishes images for. The CRM uses about 1–1.5 GB of RAM.
+You need the PC already set up with [the site guide](../README.md) up to step 6, and an x86-64 processor, the only kind BottleCRM publishes images for. The CRM uses about 1–1.5 GB of RAM. Without swap the PC needs at least 4 GB in total.
 
 ### 1. Turnstile
 
@@ -41,14 +42,17 @@ On the PC:
 
 ```bash
 cd /opt/riccardozuliani/deploy/crm
-sudo ./create-env.sh
-sudo nano .env      # EMAIL_HOST_PASSWORD and TURNSTILE_SECRET_KEY, in single quotes
+sudo ./create-storage.sh      # asks for a new passphrase
+sudo ./create-env.sh          # asks for the app password you just created
+sudo nano .env                # fill in TURNSTILE_SECRET_KEY
 sudo docker compose up -d --build --wait
 sudo systemctl link "$PWD/riccardozuliani-crm-update.service"
 sudo systemctl enable --now "$PWD/riccardozuliani-crm-update.timer"
 ```
 
-`EMAIL_HOST_PASSWORD` is the app password you just created. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes. The last two lines turn on the weekly updates.
+The first script creates the encrypted storage (20 GB, only on the PC) and turns off swap, which would copy memory to the plain disk. Let your password manager generate the passphrase, at least five random words or 20 characters, and save it there: **without it the data cannot be recovered**.
+
+The app password is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes. The last two lines turn on the weekly updates.
 
 ### 3. Open it to yourself only
 
@@ -68,6 +72,7 @@ The form appears only when the site is built with the *site key*, and only in th
 1. On GitHub, **Settings → Secrets and variables → Actions → Variables → New repository variable**: name `PUBLIC_TURNSTILE_SITE_KEY`, value the *site key*.
 2. **Actions → Build home server image → Run workflow**. The PC downloads the new version within 10 minutes.
 3. Send a test request from the site: it must appear among the leads and reach you by email.
+4. Make sure the alert for when the form is off reaches you. GitHub sends it to whoever last turned the check on, so in **Actions → Check the contact form**, open the **…** menu and choose **Disable workflow**, then **Enable workflow**. In your [GitHub notification settings](https://github.com/settings/notifications), emails for Actions must be on.
 
 ## How requests arrive
 
@@ -100,7 +105,16 @@ Links in the estimates and invoices sent from the CRM don't open for clients, be
 | BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, and it answers no web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
-**Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. The disk is encrypted if you chose so in [step 1 of the site guide](../README.md#1-install-the-pc), which also says what happens if someone takes the whole PC.
+### Where the data is
+
+Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored.
+
+All of this, the attachments, the settings and the mailbox password are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
+
+- **The technical logs.** They leave out what they can, but an error can quote an address or another detail, and the log of sign-ins to the CRM can hold your own IP address. They hold 30 MB per container, then the oldest lines go.
+- **The CRM's own keys** (database, sessions, Turnstile), which Docker saves with the containers. Without the database they open nothing.
+
+The storage protects a PC that is off. While the CRM runs it is open, like on any computer in use.
 
 **What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead, client, deal, project or task is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
 
@@ -110,9 +124,17 @@ Links in the estimates and invoices sent from the CRM don't open for clients, be
 2. the project, the deal, the contact, the account and the lead;
 3. the emails, and the backups that contain them.
 
-The order matters: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices.
+The order matters: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices. To clear the old technical logs too, run `sudo docker compose up -d --force-recreate`.
 
 ## Daily use
+
+**After a restart of the PC** the CRM and the form are off until you run this and type the passphrase:
+
+```bash
+ssh -t user@casa sudo /opt/riccardozuliani/deploy/crm/unlock.sh
+```
+
+**Before you type the passphrase, be sure the PC is yours and untouched.** If you did not expect the restart, check that the PC is still at home: a thief could start it elsewhere, changed to record what you type, and it would still answer as `casa`. Never unlock a PC that has been in someone else's hands. Reinstall it.
 
 ```bash
 cd /opt/riccardozuliani/deploy/crm
@@ -130,6 +152,8 @@ sudo cat .env | gpg -c -o ~/crm-env.gpg
 ```
 
 A backup still holds requests that the CRM has since deleted. **Delete backups older than 90 days**: the privacy notice promises it.
+
+**Changing the app password.** Put the new one in `/srv/crm/email-password` with `sudo nano`, then run `sudo docker compose restart crm-worker`.
 
 **Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 

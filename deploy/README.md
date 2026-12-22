@@ -38,7 +38,7 @@ No system is impossible to break into. The goal here is that there is nothing to
 | SSH with a key only, never as root | Password guessing |
 | Tailscale: only your devices, only to SSH on this PC | Remote access by anyone else; the PC cannot connect to your devices either |
 | CRM behind Cloudflare Access | Anyone without your email address, before they even see the sign-in page |
-| Encrypted disk | Reading the CRM's data and the passwords from a disk that is removed, sold or thrown away |
+| CRM data on [encrypted storage](crm/README.md#where-the-data-is), unlocked by you after each restart | Reading the contacts and the mailbox password from a PC or disk that is stolen, sold or thrown away |
 | Automatic updates for Ubuntu, Docker, Tailscale, cloudflared, Caddy and the site, with a restart at 04:30 when needed | Flaws that already have a fix |
 
 Three things are up to you:
@@ -50,11 +50,11 @@ Three things are up to you:
 What remains, even with all of this:
 
 - **BottleCRM does not update itself.** It changes only when you follow the update steps in the CRM guide, so check for a new version about once a month.
-- **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow".
+- **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow". Do the same for "Check the contact form", which emails you when the form is off.
 - **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
 - **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. At worst, one in BottleCRM also exposes the `info@` mailbox, because the CRM sends its emails from there. Neither opens the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
-- **Someone who takes the whole PC**, not just the disk, may get to the data, because the PC unlocks the disk by itself. Step 1 has the stricter alternative.
+- **Someone who takes the PC** cannot open the CRM's storage, but can read the rest of the disk, including the keys of Cloudflare and Tailscale. "If the PC is stolen" says how to make them useless.
 - **Cloudflare can read the traffic**, form messages and CRM pages included, because it handles HTTPS before the tunnel. In return, visitors never see your home address.
 - **The repository is public**, so this configuration is too. It contains no passwords, and none of the protections rely on it being secret.
 
@@ -62,12 +62,18 @@ What remains, even with all of this:
 
 The PC needs a 64-bit Intel or AMD processor (x86-64), because BottleCRM is not published for ARM.
 
-1. In the BIOS, before installing: turn on **Secure Boot** and the **TPM 2.0** (also called fTPM or PTT), which the disk encryption relies on, and set the PC to turn on by itself after a power cut (usually "Restore on AC power loss").
-2. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Two choices matter during the installation:
-   - **Disk:** under the option that uses the entire disk, select **Set up this disk as an LVM group** and **Encrypt the LVM group with LUKS**. Do it now, because it is hard to add later. Keep the passphrase in your password manager: without it, the data cannot be recovered.
+These steps are for the HP EliteDesk 800 G1 TWR.
+
+1. If Windows is still on it, first install [HP's last BIOS update](https://ftp.hp.com/pub/softpaq/sp103501-104000/sp103785.html) (02.78): its installer needs Windows.
+2. In the BIOS (press F10 at startup):
+   - **After Power Loss: On**, so the PC comes back by itself after a power cut. It is off by default.
+   - **Intel AMT: off**, if it is listed (not every processor has it). It lets someone on the network control the PC from underneath Ubuntu, where the firewall cannot block it.
+   - **Secure Boot: on.** If the Ubuntu USB stick does not start, turn it off.
+3. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Two choices matter during the installation:
+   - **Disk:** leave **Encrypt the LVM group with LUKS** off. With the whole disk encrypted, this PC would wait for the passphrase at every start, with SSH off too, because its security chip (TPM 1.2) is too old to unlock it. Only the CRM's data gets encrypted, when you [install the CRM](crm/README.md).
    - **SSH:** turn on **OpenSSH server**.
-3. Connect the PC to the router with a cable.
-4. From the Mac, on the same network, copy your SSH key to the PC. `user` is the name you chose during installation; `hostname -I` on the PC shows the address.
+4. Connect the PC to the router with a cable.
+5. From the Mac, on the same network, copy your SSH key to the PC. `user` is the name you chose during installation; `hostname -I` on the PC shows the address.
 
    ```bash
    ls ~/.ssh/id_ed25519.pub || ssh-keygen -t ed25519   # creates the key if there is none; choose a passphrase
@@ -111,26 +117,6 @@ Try it right away with the Mac on your phone's hotspot. To see the PC's copy of 
 - The PC's Tailscale access does not expire. The Mac's has to be renewed in the app every 180 days.
 - If you lose the Mac, remove it from [Machines](https://login.tailscale.com/admin/machines) and delete its key from `~/.ssh/authorized_keys` on the PC.
 - Keep a second way in by adding the key of another device. If the PC is off or has no internet, someone still has to be at home.
-
-### Let the PC unlock its disk by itself
-
-An encrypted disk asks for its passphrase at every start, so the PC would stay off after a power cut or an automatic restart. The PC's security chip (TPM 2.0) can unlock it instead. These are the steps from [Ubuntu's guide](https://ubuntu.com/server/docs/how-to/security/tpm-backed-luks-decryption-with-clevis/); do them with a screen and keyboard connected:
-
-```bash
-lsblk -f                                    # note the partition marked crypto_LUKS, for example nvme0n1p3
-sudo apt install clevis clevis-tpm2 clevis-dracut clevis-luks
-sudo clevis luks bind -d /dev/PARTITION tpm2 '{"pcr_ids": "7"}'
-sudo dracut -f
-sudo reboot                                 # it should start without asking for the passphrase
-```
-
-After a BIOS update the PC may ask for the passphrase again. Type it, then repeat the `bind` and `dracut` lines.
-
-**Stricter alternative:** skip this section and type the passphrase at every start. That also protects the data if the whole PC is stolen, but after a power cut the site stays down until someone is at the PC. In that case, turn off the automatic restart and restart by hand when Ubuntu asks:
-
-```bash
-echo 'Unattended-Upgrade::Automatic-Reboot "false";' | sudo tee /etc/apt/apt.conf.d/60manual-restart
-```
 
 ## 4. Move the DNS to Cloudflare
 
@@ -179,7 +165,26 @@ The order matters: Cloudflare refuses a route while a record with the same name 
 - **A version of the site is wrong:** in `/opt/riccardozuliani/deploy/.env` add `WEB_TAG=sha-<commit>` with an earlier commit (first 7 characters), then `sudo ./update.sh`. Remove the line to return to automatic updates.
 - **The PC is out of action:** in Cloudflare, delete the `@` and `www` routes and recreate the A and CNAME records from the table, as **DNS only**. The site returns to GitHub Pages. If GitHub's certificate has expired in the meantime, GitHub renews it from **Settings → Pages**.
 
+## If the PC is stolen
+
+The CRM's data stays locked. Make the keys on the rest of the disk useless:
+
+1. In Tailscale, remove `casa` from [Machines](https://login.tailscale.com/admin/machines).
+2. In Cloudflare, delete the tunnel. Then bring the site back on GitHub Pages as in "Going back".
+3. In Hostinger, delete the CRM's app password. In Cloudflare, replace the Turnstile secret key.
+4. On the new PC, let `create-env.sh` make new keys for the CRM. Don't bring back the old `.env` from a backup.
+
 ## Everyday use
+
+**After every restart** the site and SSH return by themselves, but the CRM and the form stay off until you unlock their storage. From any network, with Tailscale on:
+
+```bash
+ssh -t user@casa sudo /opt/riccardozuliani/deploy/crm/unlock.sh
+```
+
+**Before you type the passphrase, be sure the PC is yours and untouched.** If you did not expect the restart, check that the PC is still at home: a thief could start it elsewhere, changed to record what you type, and it would still answer as `casa`. Never unlock a PC that has been in someone else's hands. Reinstall it.
+
+The PC restarts at 04:30 when an update needs it, and after a power cut. While the form is off, visitors see your email address instead, and GitHub emails you (checked three times a day).
 
 ```bash
 cd /opt/riccardozuliani/deploy
