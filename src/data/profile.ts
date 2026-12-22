@@ -71,6 +71,7 @@ export interface ContactTopic {
 export interface PolicySection {
   heading: string;
   paragraphs: string[];
+  link?: { label: string; href: string };
 }
 
 export interface Partner {
@@ -221,14 +222,15 @@ const privacySections: PolicySection[] = [
   {
     heading: 'What is collected',
     paragraphs: [
-      'The contact form collects your name, your email address, the company you optionally give, the topic you choose and your message.',
+      'The contact form collects your name, your email address, the company you optionally give, the topic you choose and your message. Everything except the company is needed to answer you: without it the form cannot be sent.',
       'Your IP address is not stored, neither with your request nor in the server’s logs. It is held in memory for a short time to limit repeated requests. The site sets no cookies of its own, and your choice of light or dark theme is kept only in your own browser’s local storage.',
     ],
   },
   {
     heading: 'Why, and on what basis',
     paragraphs: [
-      'Your details are used only to read and answer your request. The legal basis is Article 6(1)(b) GDPR: steps taken at your request before a possible contract. Nothing is used for marketing or passed on for anyone else’s purposes.',
+      'Your details are used only to read and answer your request, never for marketing. For a project or a job the legal basis is Article 6(1)(b) GDPR: steps taken at your request before a possible contract. For any other message it is Article 6(1)(f): my legitimate interest in answering the people who write to me.',
+      'The form is also protected from spam and abuse, with Turnstile and a limit on repeated requests. The legal basis is Article 6(1)(f): my legitimate interest in keeping the form usable.',
     ],
   },
   {
@@ -239,13 +241,18 @@ const privacySections: PolicySection[] = [
     heading: 'Who else handles it',
     paragraphs: [
       'Cloudflare carries all traffic to this site and runs Turnstile, the check that the form was sent by a person; it processes your data, including your IP address, in transit to do so. Cloudflare is a US company: for data that leaves the European Economic Area it relies on the EU–US Data Privacy Framework and on the European Commission’s standard contractual clauses.',
+      'Cloudflare also uses what Turnstile reads from your browser (your IP address, technical details of the connection and the browser’s name and version) to get better at telling people from bots. For that purpose it is a data controller of its own.',
       'Hostinger provides the email service that tells me about your request and that I use to reply to you.',
     ],
+    link: {
+      label: 'Cloudflare’s Turnstile privacy addendum',
+      href: 'https://www.cloudflare.com/turnstile-privacy-policy/',
+    },
   },
   {
     heading: 'How long it is kept',
     paragraphs: [
-      'Requests that could not be verified as sent by a person are deleted after 30 days, unless I have started working on them. All other requests are deleted 24 months after they were last updated.',
+      'Requests that could not be verified as sent by a person are deleted after 30 days, unless I have started working on them. All other requests are deleted 24 months after they were last updated. Encrypted backups can hold a deleted request for up to 90 more days.',
       'If a request leads to a working relationship, your contact details are kept for as long as it lasts and as the law then requires.',
     ],
   },

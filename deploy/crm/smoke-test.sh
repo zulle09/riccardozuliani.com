@@ -82,6 +82,18 @@ for _ in $(seq 20); do
 done
 [ "${mailed:-}" ]
 
-echo "--- The retention job runs"
-docker compose exec -T crm-retention python /retention.py | grep 'retention: 0 expired'
+echo "--- Nothing about the sender is left once their lead is deleted"
+database() { docker compose exec -T crm-db "$@"; }
+database pg_dump -U postgres --data-only crm_db | grep Lovelace >/dev/null
+database psql -U postgres crm_db --quiet \
+  -c "UPDATE lead SET updated_at = now() - interval '731 days'" \
+  -c "UPDATE lead_intake_event SET received_at = now() - interval '2 days'"
+docker compose exec -T crm-retention python /retention.py | grep 'retention: 1 expired'
+if database pg_dump -U postgres --data-only crm_db | grep -E 'Lovelace|ada@example.com'; then
+  echo "The lines above still name the sender." >&2
+  exit 1
+fi
+
+echo "--- The weekly update leaves everything running"
+./update.sh
 echo "All checks passed."

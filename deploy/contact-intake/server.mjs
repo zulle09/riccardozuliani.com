@@ -8,6 +8,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { isIPv6 } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -23,7 +24,13 @@ const CRM_TIMEOUT_MS = 8_000;
 const RETRY_EVERY_MS = 60_000;
 const STUCK_AFTER_MS = 15 * 60_000;
 const MAX_PER_VISITOR = { count: 5, windowMs: 10 * 60_000 };
-const MAX_IN_TOTAL = { count: 100, windowMs: 60 * 60_000 };
+// Separate, so a flood of requests that skip Turnstile cannot use up the room of real visitors.
+const MAX_VERIFIED = { count: 100, windowMs: 60 * 60_000 };
+const MAX_UNVERIFIED = { count: 10, windowMs: 60 * 60_000 };
+// How long a request may wait for the CRM. The same periods as deploy/crm/retention.py.
+const DAY_MS = 24 * 60 * 60_000;
+const KEEP_VERIFIED_MS = 730 * DAY_MS;
+const KEEP_UNVERIFIED_MS = 30 * DAY_MS;
 
 const log = (message, details = {}) => console.log(JSON.stringify({ message, ...details }));
 
@@ -36,17 +43,30 @@ class Refusal extends Error {
 
 /** Counts hits per key in memory only, so no visitor address is ever written down. */
 function rateLimit({ count, windowMs }) {
-  const hits = new Map();
+  const hits = new Map(); // The key with the oldest last hit comes first.
   return (key) => {
     const now = Date.now();
     for (const [other, times] of hits) {
-      if (now - times.at(-1) >= windowMs) hits.delete(other);
+      if (now - times.at(-1) < windowMs) break;
+      hits.delete(other);
     }
     const recent = (hits.get(key) ?? []).filter((time) => now - time < windowMs);
     if (recent.length >= count) return false;
+    hits.delete(key);
     hits.set(key, [...recent, now]);
     return true;
   };
+}
+
+/** What counts as one visitor: an IPv4 address, or a whole IPv6 /64, which one connection owns. */
+export function visitorOf(ip) {
+  if (!isIPv6(ip)) return ip;
+  const mapped = /^::ffff:([\d.]+)$/i.exec(ip);
+  if (mapped) return mapped[1];
+  const [start, end] = ip.split('::').map((side) => side.split(':').filter(Boolean));
+  const zeros = end ? Array(Math.max(0, 8 - start.length - end.length)).fill('0') : [];
+  const groups = [...start, ...zeros, ...(end ?? [])].slice(0, 4);
+  return groups.map((group) => parseInt(group, 16).toString(16)).join(':');
 }
 
 async function readBody(request) {
@@ -73,7 +93,8 @@ export function readForm(body) {
   };
   const invalid = [
     (!fields.name || fields.name.length > 200) && 'name',
-    (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email) || fields.email.length > 254) && 'email',
+    // The length first: the pattern gets slow on very long text.
+    (fields.email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email)) && 'email',
     fields.company.length > 200 && 'company',
     !Object.hasOwn(TOPICS, fields.topic) && 'topic',
     (!fields.message || fields.message.length > 5000) && 'message',
@@ -107,7 +128,8 @@ export function toLead({ fields, verified, id, receivedAt }) {
 
 export function createIntake({ crmUrl, webhookId, webhookKey, turnstileSecret, outboxDir, siteverifyUrl = SITEVERIFY_URL }) {
   const visitorAllowed = rateLimit(MAX_PER_VISITOR);
-  const totalAllowed = rateLimit(MAX_IN_TOTAL);
+  const verifiedAllowed = rateLimit(MAX_VERIFIED);
+  const unverifiedAllowed = rateLimit(MAX_UNVERIFIED);
   const canDeliver = Boolean(crmUrl && webhookId && webhookKey);
   const fileOf = (id) => join(outboxDir, `${id}.json`);
 
@@ -174,8 +196,23 @@ export function createIntake({ crmUrl, webhookId, webhookKey, turnstileSecret, o
     }
   }
 
+  /** Deletes what has waited longer than the privacy notice allows a request to be kept. */
+  async function dropExpired() {
+    for (const name of await readdir(outboxDir)) {
+      const file = join(outboxDir, name);
+      const age = Date.now() - (await stat(file)).mtimeMs;
+      if (age < KEEP_UNVERIFIED_MS) continue;
+      // Anything but a .json is half a file, left by a crash while writing it.
+      const verified = name.endsWith('.json') && JSON.parse(await readFile(file, 'utf8')).Verified === 'yes';
+      if (verified && age < KEEP_VERIFIED_MS) continue;
+      await rm(file, { force: true });
+      log('Request deleted: it waited for the CRM for too long', { file: name });
+    }
+  }
+
   async function accept(request) {
     const ip = request.headers['x-forwarded-for'] ?? request.socket.remoteAddress;
+    if (!visitorAllowed(visitorOf(ip))) throw new Refusal(429, 'too many requests from one visitor');
     const { fields, invalid, isBot, token } = readForm(await readBody(request));
     if (isBot) {
       // Answered like a real request, so a bot cannot tell that it was caught.
@@ -183,10 +220,12 @@ export function createIntake({ crmUrl, webhookId, webhookKey, turnstileSecret, o
       return;
     }
     if (invalid.length > 0) throw new Refusal(400, `invalid fields: ${invalid.join(', ')}`);
-    if (!visitorAllowed(ip) || !totalAllowed('all')) throw new Refusal(429, 'too many requests');
+
+    const verified = await isHuman(token, ip);
+    const hasRoom = verified ? verifiedAllowed : unverifiedAllowed;
+    if (!hasRoom('all')) throw new Refusal(429, `too many ${verified ? 'verified' : 'unverified'} requests`);
 
     const id = randomUUID();
-    const verified = await isHuman(token, ip);
     const lead = toLead({ fields, verified, id, receivedAt: new Date().toISOString() });
     // Written under another name first, so a retry never reads half a file.
     const file = fileOf(id);
@@ -237,7 +276,7 @@ export function createIntake({ crmUrl, webhookId, webhookKey, turnstileSecret, o
     response.writeHead(303, { Location: ok ? '/contact/sent/' : '/contact/error/' }).end();
   });
 
-  return { server, retryPending };
+  return { server, retryPending, dropExpired };
 }
 
 async function main() {
@@ -246,7 +285,7 @@ async function main() {
   if (!TURNSTILE_SECRET_KEY) log('TURNSTILE_SECRET_KEY is empty: every request is marked as unverified');
   await mkdir(OUTBOX_DIR, { recursive: true });
 
-  const { server, retryPending } = createIntake({
+  const { server, retryPending, dropExpired } = createIntake({
     crmUrl: CRM_URL,
     webhookId: LEAD_WEBHOOK_ID,
     webhookKey: LEAD_WEBHOOK_KEY,
@@ -255,6 +294,7 @@ async function main() {
   });
   const retry = async () => {
     await retryPending().catch((error) => log('Retry failed', { error: error.message }));
+    await dropExpired().catch((error) => log('Cleaning the outbox failed', { error: error.message }));
     setTimeout(retry, RETRY_EVERY_MS).unref();
   };
   server.listen(Number(PORT), () => log('Listening', { port: Number(PORT) }));

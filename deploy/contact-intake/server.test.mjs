@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, utimes } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { createIntake, FORM_PATH, readForm, toLead } from './server.mjs';
+import { createIntake, FORM_PATH, readForm, toLead, visitorOf } from './server.mjs';
 
 const VALID = {
   name: 'Ada Lovelace King',
@@ -169,6 +169,56 @@ test('one visitor can send five requests, then has to wait', async () => {
   }
   assert.deepEqual(statuses, [200, 200, 200, 200, 200, 429]);
   assert.equal((await send({}, { Accept: 'application/json', 'X-Forwarded-For': '203.0.113.8' })).status, 200);
+});
+
+test('requests without Turnstile have their own limit and leave room for real visitors', async () => {
+  const from = (i) => ({ Accept: 'application/json', 'X-Forwarded-For': `203.0.113.${i}` });
+  const statuses = [];
+  for (let i = 0; i < 12; i += 1) statuses.push((await send({ 'cf-turnstile-response': '' }, from(i))).status);
+  assert.deepEqual(statuses, [...Array(10).fill(200), 429, 429]);
+  assert.equal(crm.requests.length, 10);
+  assert.equal((await send({}, from(100))).status, 200);
+});
+
+test('an IPv6 visitor is a whole /64, however the address is written', () => {
+  assert.equal(visitorOf('203.0.113.7'), '203.0.113.7');
+  assert.equal(visitorOf('::ffff:203.0.113.7'), '203.0.113.7');
+  assert.equal(visitorOf('2001:db8:1:2:3:4:5:6'), '2001:db8:1:2');
+  assert.equal(visitorOf('2001:0DB8:1:2::9'), '2001:db8:1:2');
+  assert.equal(visitorOf('2001:db8::9'), '2001:db8:0:0');
+  assert.equal(visitorOf('::1'), '0:0:0:0');
+});
+
+test('refused requests count towards the visitor limit too', async () => {
+  const headers = { Accept: 'application/json', 'X-Forwarded-For': '2001:db8::1' };
+  for (let i = 0; i < 5; i += 1) assert.equal((await send({ email: 'nope' }, headers)).status, 400);
+  assert.equal((await send({}, { ...headers, 'X-Forwarded-For': '2001:db8::2' })).status, 429);
+});
+
+test('checking a form is fast whatever it contains', () => {
+  const start = performance.now();
+  for (const text of [`a@${'.'.repeat(64_000)}@`, `a@${'a.'.repeat(32_000)} `, ' '.repeat(64_000)]) {
+    readForm(new URLSearchParams({ ...VALID, name: text, email: text, message: text }).toString());
+  }
+  assert.ok(performance.now() - start < 250);
+});
+
+test('a request that waited longer than its deletion period is dropped', async () => {
+  crm.reply = () => ({ status: 502, json: {} });
+  await send();
+  const [verified] = await readdir(outboxDir);
+  await send({ 'cf-turnstile-response': '' });
+  const unverified = (await readdir(outboxDir)).find((name) => name !== verified);
+  await writeFile(join(outboxDir, 'half.json.tmp'), '{');
+  const age = async (days) => {
+    const then = new Date(Date.now() - days * 86_400_000);
+    for (const name of await readdir(outboxDir)) await utimes(join(outboxDir, name), then, then);
+    await intake.dropExpired();
+    return (await readdir(outboxDir)).sort();
+  };
+  assert.deepEqual(await age(29), [verified, unverified, 'half.json.tmp'].sort());
+  assert.deepEqual(await age(31), [verified]);
+  assert.deepEqual(await age(731), []);
 });
 
 test('oversized bodies, other methods and other paths are refused', async () => {

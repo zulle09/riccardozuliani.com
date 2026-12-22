@@ -81,6 +81,10 @@ test('privacy page states controller, processors, retention and rights', () => {
     'Hostinger',
     '30 days',
     '24 months',
+    '90 more days',
+    'Article 6(1)(b)',
+    'Article 6(1)(f)',
+    'https://www.cloudflare.com/turnstile-privacy-policy/',
     'Garante',
   ];
   for (const text of required) assert.ok(html.includes(text), `missing: ${text}`);

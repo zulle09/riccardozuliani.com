@@ -12,7 +12,8 @@ you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 |---|---|
 | `docker-compose.yml` | BottleCRM, its database, `contact-intake` and the daily cleanup |
 | `create-env.sh` | Creates `.env` with generated passwords |
-| `retention.py` | Deletes expired requests, as promised in `/privacy/` |
+| `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
+| `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
 | `smoke-test.sh` | Tests the whole path from form to lead; runs in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
@@ -30,6 +31,8 @@ In the Cloudflare dashboard, **Turnstile → Add widget**: any name, region **Re
 
 ### 2. Start the CRM
 
+In the Hostinger panel, create the mailbox `crm@riccardozuliani.com`, used only by the CRM to send its emails. Hostinger may charge for a second mailbox. Don't use `info@` instead: the CRM has to know the password, so whoever broke into it could read your business email.
+
 On the PC:
 
 ```bash
@@ -37,17 +40,19 @@ cd /opt/riccardozuliani/deploy/crm
 sudo ./create-env.sh
 sudo nano .env      # EMAIL_HOST_PASSWORD and TURNSTILE_SECRET_KEY, in single quotes
 sudo docker compose up -d --build --wait
+sudo systemctl link "$PWD/riccardozuliani-crm-update.service"
+sudo systemctl enable --now "$PWD/riccardozuliani-crm-update.timer"
 ```
 
-`EMAIL_HOST_PASSWORD` is the password of the `info@riccardozuliani.com` mailbox. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes.
+`EMAIL_HOST_PASSWORD` is the password of `crm@riccardozuliani.com`. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes. The last two lines turn on the weekly updates.
 
 ### 3. Open it to yourself only
 
-Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-the-crm-and-the-form), **Access first and the route second**: anyone who can reach BottleCRM can register.
+Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-the-crm-and-the-form), **Access first and the route second**: anyone who can reach BottleCRM can register. Access asks for your Cloudflare account, so turn on two-factor authentication there.
 
 ### 4. Connect the form
 
-1. Open `https://crm.riccardozuliani.com`, sign in with your email and create the organization.
+1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says.
 2. **Settings → Lead capture → New webhook**: name `Website`, preset **Any tool**, source **Web form**. The CRM shows the address and the key only once.
 3. On the webhook's page, choose yourself as owner. Without an owner the leads arrive but you get no email.
 4. In `.env`, fill in `LEAD_WEBHOOK_ID` (the code in the address, between `/leads/` and the final `/`) and `LEAD_WEBHOOK_KEY` (the key), then run `sudo docker compose up -d`.
@@ -65,20 +70,23 @@ The form appears only when the site is built with the *site key*, and only in th
 - Someone who writes again does not create a duplicate: the message is added to their lead.
 - `[Unverified]` in the title means Turnstile did not confirm that the sender is a person: it is often spam. The lead is deleted after 30 days, unless you change its status.
 - All other requests are deleted 24 months after their last change.
+- **Don't trust the sender's address.** A request without `[Unverified]` was sent by a person, but nobody checked that the email address is theirs. If someone writes with a client's address, the message is added to that client's lead. Before acting on something like new bank details, ask the client through a contact you already have.
 - If the CRM is off or being updated, requests stay on disk and go out by themselves when it comes back.
 
 ## Security and privacy
 
 | What | How it is protected | What risk remains |
 |---|---|---|
-| Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, at most 5 requests per visitor every 10 minutes and 100 per hour in total. The service that receives it runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 100 per hour on purpose: other visitors would then see an error and your email address |
-| CRM | No open port. Cloudflare Access lets in only your email, then BottleCRM asks for its own link by email | Both checks go through email: whoever gets into your mailbox gets into the CRM. Turn on two-step verification there and on Cloudflare |
-| BottleCRM itself | Runs in containers that cannot reach your home network, without the Google Analytics that its pages would load | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway |
+| Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, and at most 5 requests per visitor every 10 minutes. In total, 100 an hour from people Turnstile verified and 10 from the rest. The service that receives them runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 10 on purpose: until the hour is over, visitors Turnstile cannot verify would see an error and your email address |
+| CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM sends a link to `info@` | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
+| BottleCRM itself | Runs in containers that cannot reach your home network. It knows only the password of `crm@`, and its pages load nothing from Google | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
 **Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. The disk is encrypted if you chose so in [step 1 of the site guide](../README.md#1-install-the-pc), which also says what happens if someone takes the whole PC.
 
-**What is not automatic.** The deletion periods cover the CRM only. Emails you exchange with people, and old backups, are yours to delete. If someone asks you to erase their data, delete the lead, those emails and the backups that contain it.
+**What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
+
+**What is not.** Emails you exchange with people, and old backups, are yours to delete. If someone asks you to erase their data, delete the lead, those emails and the backups that contain it.
 
 ## Daily use
 
@@ -97,12 +105,18 @@ sudo docker compose exec -T crm-backend tar -cf - -C /app/media . | gpg -c -o ~/
 sudo cat .env | gpg -c -o ~/crm-env.gpg
 ```
 
-A backup still holds requests that the CRM has since deleted, so keep only the most recent ones.
+A backup still holds requests that the CRM has since deleted. **Delete backups older than 90 days**: the privacy notice promises it.
 
-**Updating BottleCRM.** Only the latest release gets security fixes, and nothing updates it for you: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
+**Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 
 ```bash
 sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 ```
 
-**After a change to this folder or to `contact-intake`:** `sudo git pull && sudo docker compose up -d --build --wait`.
+**After a change to this folder or to `contact-intake`**, read it before applying it, as in the [site guide](../README.md#everyday-use):
+
+```bash
+sudo git fetch
+sudo git diff HEAD origin/main -- . ../contact-intake   # anything you do not recognise? stop here
+sudo git merge --ff-only origin/main && sudo docker compose up -d --build --wait
+```

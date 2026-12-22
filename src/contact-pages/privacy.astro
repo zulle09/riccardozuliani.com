@@ -18,6 +18,11 @@ import { privacyPolicy, profile } from '../data/profile';
           {section.paragraphs.map((paragraph) => (
             <p>{paragraph}</p>
           ))}
+          {section.link && (
+            <p>
+              <a href={section.link.href}>{section.link.label}</a>
+            </p>
+          )}
         </>
       ))
     }

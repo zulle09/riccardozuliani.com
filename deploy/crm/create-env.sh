@@ -24,14 +24,15 @@ DBPASSWORD=$(secret)
 POSTGRES_PASSWORD=$(secret)
 
 # Email: BottleCRM signs you in with an emailed link, so nobody gets in until this works.
+# A mailbox used only for sending: whoever breaks into the CRM can read this password.
 # Put the password in single quotes: a bare \$ or # would cut it.
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
 EMAIL_HOST=smtp.hostinger.com
 EMAIL_PORT=465
 EMAIL_USE_SSL=True
-EMAIL_HOST_USER=info@riccardozuliani.com
+EMAIL_HOST_USER=crm@riccardozuliani.com
 EMAIL_HOST_PASSWORD=
-DEFAULT_FROM_EMAIL=info@riccardozuliani.com
+DEFAULT_FROM_EMAIL=crm@riccardozuliani.com
 
 # From the CRM: Settings, Lead capture, New webhook.
 LEAD_WEBHOOK_ID=
