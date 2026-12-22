@@ -15,6 +15,7 @@ payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger
 | `create-env.sh` | Creates `.env` with generated passwords |
 | `simplify.sh`, `simplify.py` | Leave only requests, clients, projects and payments in the menu |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
+| `theme.html`, `theme.mjs` | The website's logo and colours and the Light, Auto and Dark switch, added to BottleCRM's pages when it starts |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
@@ -147,6 +148,8 @@ If you turned tasks, time or deals on again, delete those first: when a project 
 
 ## Daily use
 
+**Light or dark.** At the bottom of the CRM's side menu, choose **Light**, **Auto** or **Dark**. Auto, the choice at the start, follows your device, also when it changes by itself in the evening. Each browser remembers its own choice.
+
 **After a restart of the PC** the CRM and the form are off until you run this and type the passphrase:
 
 ```bash
@@ -194,6 +197,8 @@ gpg -d ~/crm-media.tar.gpg | sudo docker compose exec -T crm-backend tar -xf - -
 ```bash
 sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 ```
+
+If BottleCRM's orange look is back afterwards, everything still works: the new version has moved its page template, and `theme.mjs` needs a fix.
 
 **After a change to this folder or to `contact-intake`**, read it before applying it, as in the [site guide](../README.md#everyday-use):
 
