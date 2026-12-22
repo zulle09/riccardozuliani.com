@@ -20,6 +20,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
 | `summary.py` | Emails you the summary on Monday morning |
 | `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
+| `theme.html`, `theme.mjs` | The website's logo and colours and the Light, Auto and Dark switch, added to BottleCRM's pages when it starts |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
@@ -235,6 +236,8 @@ If you turned tasks, time or deals on again, delete those first: when a project 
 
 ## Daily use
 
+**Light or dark.** At the bottom of the CRM's side menu, choose **Light**, **Auto** or **Dark**. Auto, the choice at the start, follows your device, also when it changes by itself in the evening. Each browser remembers its own choice.
+
 **After a restart of the PC** the CRM and the form are off until you run this and type the passphrase:
 
 ```bash
@@ -264,10 +267,14 @@ sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 
 Then sign out and ask for a sign-in link with another address of yours: no email must arrive.
 
+If BottleCRM's orange look is back afterwards, everything still works: the new version has moved its page template, and `theme.mjs` needs a fix.
+
 **After a change to this folder or to `contact-intake`**, read it before applying it, as in the [site guide](../README.md#everyday-use):
 
 ```bash
 sudo git fetch
 sudo git diff HEAD origin/main -- . ../contact-intake   # anything you do not recognise? stop here
-sudo git merge --ff-only origin/main && sudo docker compose up -d --build --wait
+sudo git merge --ff-only origin/main && sudo docker compose up -d --build --force-recreate --wait
 ```
+
+Without `--force-recreate`, Docker would keep running the old version of scripts such as `payments.py`.

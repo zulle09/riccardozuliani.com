@@ -99,6 +99,14 @@ for service in $(docker compose config --services); do
   fi
 done
 
+echo "--- Every page carries the website's look, once, also after a restart"
+docker compose restart crm-frontend
+docker compose up --detach --wait
+login_page="$(inside http://crm-frontend:3000/login)"
+logo="data:image/svg+xml;base64,$(base64 --wrap 0 ../../public/favicon.svg)"
+[[ "$login_page" == *"$(sed "s|{{logo}}|$logo|g" theme.html)"* ]]
+[ "$(grep --only-matching '<!-- theme.html -->' <<<"$login_page" | wc -l)" -eq 1 ]
+
 echo "--- A form request becomes a lead"
 inside --header 'Accept: application/json' \
   --post-data 'name=Ada+Lovelace&email=ada%40example.com&company=&topic=project&message=Hello&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
