@@ -89,7 +89,7 @@ Projects are already part of BottleCRM, under **Projects** in the menu.
 
 For a client who did not use the form: **Accounts → New account**, then **Projects → New project**.
 
-Links in the estimates and invoices sent from the CRM don't open for clients, because Cloudflare Access protects the whole CRM: send the PDF. BottleCRM does not issue Italian electronic invoices, so its invoices are only a record.
+Links in the estimates and invoices sent from the CRM don't open for clients, because Cloudflare Access protects the whole CRM: send the PDF. BottleCRM does not issue Italian electronic invoices, so keep using your usual tool for them. It is better not to create invoices in the CRM at all: they can only be cancelled, never deleted, and a client who has one can't be deleted either.
 
 ## Security and privacy
 
@@ -104,7 +104,13 @@ Links in the estimates and invoices sent from the CRM don't open for clients, be
 
 **What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead, client, deal, project or task is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
 
-**What is not.** Clients, emails you exchange with people and old backups are yours to delete. If someone asks you to erase their data, delete their project, deal, contact, account and lead, those emails and the backups that contain them. Keep what the law makes you keep, such as invoices.
+**What is not.** Clients, emails you exchange with people and old backups are yours to delete. If someone asks you to erase their data, delete in this order:
+
+1. in the project, the time you logged (**Time** tab) and then its tasks (**Tasks** tab);
+2. the project, the deal, the contact, the account and the lead;
+3. the emails, and the backups that contain them.
+
+The order matters: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices.
 
 ## Daily use
 
