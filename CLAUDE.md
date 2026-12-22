@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Riccardo Zuliani's personal portfolio: a static Astro 7 site (no UI framework, zero framework JS), one main page plus a blog under `/blog/` and, when the contact form is on, `/privacy/`, `/contact/sent/` and `/contact/error/`, served by GitHub Pages on the custom domain `https://riccardozuliani.com` (`zulle09.github.io` redirects there). Node >= 22.12.
 
+`README.md` is the documentation of the whole project for Riccardo: status, how the parts connect, upkeep, settings, decisions. Update it in the same change when one of those changes. Commands for the home PC stay in the `deploy/` guides, which it links to by heading, so check its links if you rename a heading there.
+
 ## Commands
 
 ```bash
