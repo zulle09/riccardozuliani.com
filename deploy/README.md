@@ -38,6 +38,7 @@ No system is impossible to break into. The goal here is that there is nothing to
 | SSH with a key only, never as root | Password guessing |
 | Tailscale: only your devices, only to SSH on this PC | Remote access by anyone else; the PC cannot connect to your devices either |
 | CRM behind Cloudflare Access | Anyone without your email address, before they even see the sign-in page |
+| Encrypted disk | Reading the CRM's data and the passwords from a disk that is removed, sold or thrown away |
 | Automatic updates, with a restart at 04:30 when needed | Flaws that already have a fix |
 
 Three things are up to you:
@@ -50,12 +51,15 @@ What remains, even with all of this:
 
 - **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. It would not open the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
+- **Someone who takes the whole PC**, not just the disk, may get to the data, because the PC unlocks the disk by itself. Step 1 has the stricter alternative.
 - **Cloudflare can read the traffic**, form messages and CRM pages included, because it handles HTTPS before the tunnel. In return, visitors never see your home address.
 - **The repository is public**, so this configuration is too. It contains no passwords, and none of the protections rely on it being secret.
 
 ## 1. Install the PC
 
-1. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server) and turn on **OpenSSH server** when it asks.
+1. Install [Ubuntu Server 26.04 LTS](https://ubuntu.com/download/server). Two choices matter during the installation:
+   - **Disk:** under the option that uses the entire disk, select **Set up this disk as an LVM group** and **Encrypt the LVM group with LUKS**. Do it now, because it is hard to add later. Keep the passphrase in your password manager: without it, the data cannot be recovered.
+   - **SSH:** turn on **OpenSSH server**.
 2. In the BIOS, set the PC to turn on by itself after a power cut (usually "Restore on AC power loss").
 3. Connect the PC to the router with a cable.
 4. From the Mac, on the same network, copy your SSH key to the PC. `user` is the name you chose during installation; `hostname -I` on the PC shows the address.
@@ -88,6 +92,26 @@ The script asks for the Cloudflare token and shows an address to open, which con
 Keep this window open until you have tried remote access (below) from a new one.
 
 If the token is wrong, correct `TUNNEL_TOKEN` in `/opt/riccardozuliani/deploy/.env` and run `sudo ./update.sh` from that folder. Up to here the public site has not changed.
+
+### Let the PC unlock its disk by itself
+
+An encrypted disk asks for its passphrase at every start, so the PC would stay off after a power cut or an automatic restart. The PC's security chip (TPM 2.0) can unlock it instead. These are the steps from [Ubuntu's guide](https://ubuntu.com/server/docs/how-to/security/tpm-backed-luks-decryption-with-clevis/); do them with a screen and keyboard connected:
+
+```bash
+lsblk -f                                    # note the partition marked crypto_LUKS, for example nvme0n1p3
+sudo apt install clevis clevis-tpm2 clevis-dracut clevis-luks
+sudo clevis luks bind -d /dev/PARTITION tpm2 '{"pcr_ids": "7"}'
+sudo dracut -f
+sudo reboot                                 # it should start without asking for the passphrase
+```
+
+After a BIOS update the PC may ask for the passphrase again. Type it, then repeat the `bind` and `dracut` lines.
+
+**Stricter alternative:** skip this section and type the passphrase at every start. That also protects the data if the whole PC is stolen, but after a power cut the site stays down until someone is at the PC. In that case, turn off the automatic restart and restart by hand when Ubuntu asks:
+
+```bash
+echo 'Unattended-Upgrade::Automatic-Reboot "false";' | sudo tee /etc/apt/apt.conf.d/60manual-restart
+```
 
 ### Getting in from outside
 
@@ -129,7 +153,7 @@ Then two Cloudflare settings:
 
 ## 5. Try the preview
 
-In the tunnel: **Routes → Add route → Published application**, hostname `anteprima.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://anteprima.riccardozuliani.com`: this is the site served by the home PC.
+In the tunnel: **Routes → Add route → Published application**, hostname `preview.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://preview.riccardozuliani.com`: this is the site served by the home PC.
 
 ## 6. Move the domain to the PC
 
