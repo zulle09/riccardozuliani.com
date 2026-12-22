@@ -37,7 +37,7 @@ APP_DOMAIN=crm.riccardozuliani.com
 API_DOMAIN=crm-api.riccardozuliani.com
 BOTTLECRM_VERSION=1.45.1
 
-# Generated. Keep a copy somewhere safe, with the database backups.
+# Generated. A new installation makes new ones, also when it restores a backup.
 SECRET_KEY=$(secret)
 RELAY_SECRET=$(secret)
 DBPASSWORD=$(secret)
