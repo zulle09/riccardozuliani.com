@@ -153,7 +153,7 @@ The tunnel needs Cloudflare to manage the domain's DNS. The domain stays registe
 
 Then four Cloudflare settings. The first two keep the site as private as its privacy notice says:
 
-- **Web Analytics → Manage RUM Settings → Disable.** Cloudflare turns it on by itself for free domains and adds its own script to your pages.
+- **Web Analytics → Manage RUM Settings → Disable.** Cloudflare turns it on by itself for free domains and adds its own script to your pages. Trust the setting, not the page: visitors from the EU do not get the script by default, so you would not see it from Italy.
 - **Bot Fight Mode: leave it off.** It sets a cookie in every visitor's browser.
 - **Security → Settings → Email Address Obfuscation: Off.** It is on by default and rewrites the email addresses in the site's HTML.
 - **Caching → Configuration → Browser Cache TTL: Respect Existing Headers.** Otherwise Cloudflare can extend the 10 minutes set by Caddy, and an updated CV would show up late.
@@ -168,8 +168,7 @@ In the tunnel: **Routes → Add route → Published application**, hostname `pre
 2. Right after, add two routes to the tunnel like the preview one, also to `http://caddy:80`: `riccardozuliani.com` (empty subdomain) and `www.riccardozuliani.com`.
 3. In **SSL/TLS → Edge Certificates**, turn on **Always Use HTTPS** and set **Minimum TLS Version** to 1.2.
 4. Check: `curl -I https://riccardozuliani.com` answers `200` with `server: cloudflare`, and `www` redirects to the address without `www`.
-5. Open the site, view the page source and search for `cloudflareinsights`: there should be no result. If there is one, Web Analytics is still on (step 4).
-6. Delete the preview route.
+5. Delete the preview route.
 
 The order matters: Cloudflare refuses a route while a record with the same name exists. Between 1 and 2 the site does not respond.
 
