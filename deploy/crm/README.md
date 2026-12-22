@@ -14,6 +14,7 @@ payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger
 | `docker-compose.yml` | BottleCRM, its database, `contact-intake` and the daily cleanup |
 | `create-env.sh` | Creates `.env` with generated passwords |
 | `simplify.sh`, `simplify.py` | Leave only requests, clients, projects and payments in the menu |
+| `owner_only.py` | Lets only `info@` sign in to BottleCRM |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
 | `theme.html`, `theme.mjs` | The website's logo and colours and the Light, Auto and Dark switch, added to BottleCRM's pages when it starts |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
@@ -62,7 +63,7 @@ The app password is needed right away: BottleCRM only lets you in with a link se
 
 ### 3. Open it to yourself only
 
-Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-the-crm-and-the-form), **Access first and the route second**: anyone who can reach BottleCRM can register. Access asks for your Cloudflare account, so turn on two-factor authentication there.
+Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-the-crm-and-the-form), **Access first and the route second**, so that strangers never reach BottleCRM. Access asks for your Cloudflare account, so turn on two-factor authentication there.
 
 ### 4. Connect the form
 
@@ -80,6 +81,12 @@ The form appears only when the site is built with the *site key*, and only in th
 2. **Actions → Build home server image → Run workflow**. The PC downloads the new version within 10 minutes.
 3. Send a test request from the site: it must appear among the leads and reach you by email.
 4. Make sure the alert for when the form is off reaches you. GitHub sends it to whoever last turned the check on, so in **Actions → Check the contact form**, open the **…** menu and choose **Disable workflow**, then **Enable workflow**. In your [GitHub notification settings](https://github.com/settings/notifications), emails for Actions must be on.
+
+## Who can sign in
+
+Only `info@riccardozuliani.com`, the address in `OWNER_EMAIL` in `.env`. BottleCRM alone would give an account to anyone who asks for a sign-in link. Here it refuses every other address, also with Google or an invitation from the CRM's settings: no email goes out and no account is created. This holds even if Cloudflare Access is set up wrong.
+
+The sign-in page answers a refused address with the same "check your email" message, so it does not reveal which address is right.
 
 ## How requests arrive
 
@@ -121,7 +128,7 @@ The **Invoices** page shows what is late, due and paid. The project's **Invoices
 | What | How it is protected | What risk remains |
 |---|---|---|
 | Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, and at most 5 requests per visitor every 10 minutes. In total, 100 an hour from people Turnstile verified and 10 from the rest. The service that receives them runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 10 on purpose: until the hour is over, visitors Turnstile cannot verify would see an error and your email address |
-| CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM sends a link to `info@` | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
+| CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM accepts only `info@` and sends it a link | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
 | BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, only `crm-payments` gets the calendar token, and neither answers web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
@@ -197,6 +204,8 @@ gpg -d ~/crm-media.tar.gpg | sudo docker compose exec -T crm-backend tar -xf - -
 ```bash
 sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 ```
+
+Then sign out and ask for a sign-in link with another address of yours: no email must arrive.
 
 If BottleCRM's orange look is back afterwards, everything still works: the new version has moved its page template, and `theme.mjs` needs a fix.
 

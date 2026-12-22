@@ -40,6 +40,8 @@ APP_DOMAIN=crm.riccardozuliani.com
 # Not published. BottleCRM shows it in some links; only its mobile app would need it.
 API_DOMAIN=crm-api.riccardozuliani.com
 BOTTLECRM_VERSION=1.45.1
+# The only address that can sign in. Its mailbox receives the sign-in links.
+OWNER_EMAIL=info@riccardozuliani.com
 
 # Generated. A new installation makes new ones, also when it restores a backup.
 SECRET_KEY=$(secret)

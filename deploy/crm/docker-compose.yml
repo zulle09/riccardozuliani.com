@@ -87,8 +87,16 @@ services:
       crm-backend:
         condition: service_healthy
 
+  # The only container that signs people in, and it lets in only OWNER_EMAIL: see owner_only.py.
   crm-backend:
     <<: *backend
+    environment:
+      <<: *backend-environment
+      DJANGO_SETTINGS_MODULE: owner_only
+      OWNER_EMAIL: ${OWNER_EMAIL:?add it to .env, see create-env.sh}
+    volumes:
+      - media:/app/media
+      - ./owner_only.py:/app/owner_only.py:ro
     networks: [default, api]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz/', timeout=4)"]
