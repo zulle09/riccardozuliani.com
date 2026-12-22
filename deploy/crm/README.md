@@ -1,89 +1,108 @@
-# CRM e form di contatto
+# CRM and contact form
 
-Il form del sito salva le richieste in [BottleCRM](https://github.com/django-crm/Django-CRM), che gira sul PC di casa. Da qualsiasi posto apri `riccardozuliani.com/crm` (o `/admin`): ti porta a `crm.riccardozuliani.com`.
+The site's form saves its requests in [BottleCRM](https://github.com/django-crm/Django-CRM), which runs on the home PC. From anywhere, open `riccardozuliani.com/crm` (or `/admin`): it takes you to `crm.riccardozuliani.com`.
 
 ```
-form del sito ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──▶ lead + email a te
-                                 └─ controllo Turnstile, copia su disco finché il CRM non conferma
-tu ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
+site form ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──▶ lead + email to you
+                              └─ Turnstile check, copy on disk until the CRM confirms
+you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 ```
 
-| File | A cosa serve |
+| File | What it does |
 |---|---|
-| `docker-compose.yml` | BottleCRM, database, `contact-intake` e la pulizia giornaliera |
-| `create-env.sh` | Crea `.env` con le password generate |
-| `retention.py` | Cancella le richieste scadute, come promesso in `/privacy/` |
-| `smoke-test.sh` | Prova tutto il giro dal form al lead; gira nella CI, mai su un CRM vero |
-| `../contact-intake/` | Il servizio che riceve il form |
+| `docker-compose.yml` | BottleCRM, its database, `contact-intake` and the daily cleanup |
+| `create-env.sh` | Creates `.env` with generated passwords |
+| `retention.py` | Deletes expired requests, as promised in `/privacy/` |
+| `smoke-test.sh` | Tests the whole path from form to lead; runs in CI, never on a real CRM |
+| `../contact-intake/` | The service that receives the form |
 
-**Perché un sottodominio.** BottleCRM non funziona sotto un percorso: compilato per `/crm`, la versione 1.45.1 rimanda comunque a `/login` e risponde 404.
+**Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
 
-**Perché non n8n.** Il passaggio è uno solo, dal form al CRM. n8n sarebbe un altro servizio da aggiornare e proteggere, con il flusso fuori da Git. Se in futuro serviranno altre automazioni, BottleCRM può avvisare n8n con i suoi webhook in uscita.
+**Why not n8n.** There is a single step, from the form to the CRM. n8n would be one more service to update and protect, with the flow kept outside Git. If you need other automations later, BottleCRM can call n8n with its outgoing webhooks.
 
-## Installazione
+## Installation
 
-Serve il PC già configurato con [la guida del sito](../README.md) fino al punto 6, e un processore x86-64: BottleCRM pubblica le immagini solo per quello. Il CRM occupa circa 1–1,5 GB di RAM.
+You need the PC already set up with [the site guide](../README.md) up to step 6, and an x86-64 processor, the only kind BottleCRM publishes images for. The CRM uses about 1–1.5 GB of RAM.
 
 ### 1. Turnstile
 
-Nella dashboard di Cloudflare, **Turnstile → Add widget**: hostname `riccardozuliani.com`, modalità **Managed**. Ottieni due chiavi: la *site key* (pubblica) e la *secret key*.
+In the Cloudflare dashboard, **Turnstile → Add widget**: any name, region **Rest of World**, hostname `riccardozuliani.com`, mode **Managed**. You get two keys: the *site key* (public) and the *secret key*.
 
-### 2. Avviare il CRM
+### 2. Start the CRM
+
+On the PC:
 
 ```bash
 cd /opt/riccardozuliani/deploy/crm
 sudo ./create-env.sh
-sudo nano .env      # EMAIL_HOST_PASSWORD e TURNSTILE_SECRET_KEY
+sudo nano .env      # EMAIL_HOST_PASSWORD and TURNSTILE_SECRET_KEY, in single quotes
 sudo docker compose up -d --build --wait
 ```
 
-`EMAIL_HOST_PASSWORD` è la password della casella `info@riccardozuliani.com`. Serve subito: BottleCRM fa entrare solo con un link mandato per email. Il primo avvio richiede qualche minuto.
+`EMAIL_HOST_PASSWORD` is the password of the `info@riccardozuliani.com` mailbox. It is needed right away: BottleCRM only lets you in with a link sent by email. The first start takes a few minutes.
 
-### 3. Aprirlo solo a te
+### 3. Open it to yourself only
 
-Segui "Collegare CRM e form" nella [guida del sito](../README.md#collegare-crm-e-form), **prima Access e poi la route**: chiunque raggiunga BottleCRM può registrarsi.
+Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-the-crm-and-the-form), **Access first and the route second**: anyone who can reach BottleCRM can register.
 
-### 4. Collegare il form
+### 4. Connect the form
 
-1. Apri `https://crm.riccardozuliani.com`, entra con la tua email e crea l'organizzazione.
-2. **Settings → Lead capture → New webhook**: nome `Sito web`, preset **Any tool**, source **Web form**. Il CRM mostra una volta sola indirizzo e chiave.
-3. Nella pagina del webhook scegli te stesso come owner. Senza, i lead arrivano ma non ricevi l'email.
-4. In `.env` scrivi `LEAD_WEBHOOK_ID` (il codice nell'indirizzo, tra `/leads/` e la `/` finale) e `LEAD_WEBHOOK_KEY` (la chiave), poi `sudo docker compose up -d`.
+1. Open `https://crm.riccardozuliani.com`, sign in with your email and create the organization.
+2. **Settings → Lead capture → New webhook**: name `Website`, preset **Any tool**, source **Web form**. The CRM shows the address and the key only once.
+3. On the webhook's page, choose yourself as owner. Without an owner the leads arrive but you get no email.
+4. In `.env`, fill in `LEAD_WEBHOOK_ID` (the code in the address, between `/leads/` and the final `/`) and `LEAD_WEBHOOK_KEY` (the key), then run `sudo docker compose up -d`.
 
-### 5. Mostrare il form sul sito
+### 5. Show the form on the site
 
-Il form compare solo se il sito è costruito con la *site key*, e solo nella versione per il PC di casa: su GitHub Pages non ci sarebbe nessuno a riceverlo.
+The form appears only when the site is built with the *site key*, and only in the version for the home PC: on GitHub Pages nothing would be there to receive it.
 
-1. Su GitHub, **Settings → Secrets and variables → Actions → Variables → New repository variable**: nome `PUBLIC_TURNSTILE_SITE_KEY`, valore la *site key*.
-2. **Actions → Build home server image → Run workflow**. Il PC scarica la nuova versione entro 10 minuti.
-3. Manda una richiesta di prova dal sito: deve comparire tra i lead e arrivarti per email.
+1. On GitHub, **Settings → Secrets and variables → Actions → Variables → New repository variable**: name `PUBLIC_TURNSTILE_SITE_KEY`, value the *site key*.
+2. **Actions → Build home server image → Run workflow**. The PC downloads the new version within 10 minutes.
+3. Send a test request from the site: it must appear among the leads and reach you by email.
 
-## Come arrivano le richieste
+## How requests arrive
 
-- La stessa persona che scrive di nuovo non crea un doppione: il messaggio si aggiunge al suo lead.
-- `[Unverified]` nel titolo vuol dire che Turnstile non ha confermato che è una persona: spesso è spam. Dopo 30 giorni il lead viene cancellato, a meno che tu ne cambi lo stato.
-- Tutte le altre richieste vengono cancellate 24 mesi dopo l'ultima modifica.
-- Se il CRM è spento o in aggiornamento, le richieste restano sul disco e partono da sole quando torna.
+- Someone who writes again does not create a duplicate: the message is added to their lead.
+- `[Unverified]` in the title means Turnstile did not confirm that the sender is a person: it is often spam. The lead is deleted after 30 days, unless you change its status.
+- All other requests are deleted 24 months after their last change.
+- If the CRM is off or being updated, requests stay on disk and go out by themselves when it comes back.
 
-## Uso quotidiano
+## Security and privacy
+
+| What | How it is protected | What risk remains |
+|---|---|---|
+| Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, at most 5 requests per visitor every 10 minutes and 100 per hour in total. The service that receives it runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 100 per hour on purpose: other visitors would then see an error and your email address |
+| CRM | No open port. Cloudflare Access lets in only your email, then BottleCRM asks for its own link by email | Both checks go through email: whoever gets into your mailbox gets into the CRM. Turn on two-step verification there and on Cloudflare |
+| BottleCRM itself | Runs in its own containers, without the Google Analytics that its pages would load | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway |
+| Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
+
+**Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. Whoever has the PC in hand can read its disk, unless you encrypted it when installing Ubuntu.
+
+**What is not automatic.** The deletion periods cover the CRM only. Emails you exchange with people, and old backups, are yours to delete. If someone asks you to erase their data, delete the lead, those emails and the backups that contain it.
+
+## Daily use
 
 ```bash
 cd /opt/riccardozuliani/deploy/crm
-sudo docker compose ps                          # contact-intake "unhealthy" = richieste ferme da oltre 15 minuti
-sudo docker compose logs -f contact-intake      # cosa è arrivato, senza dati personali
+sudo docker compose ps                          # contact-intake "unhealthy" = requests stuck for over 15 minutes
+sudo docker compose logs -f contact-intake      # what arrived, without personal data
 ```
 
-**Backup.** Tieni queste tre cose fuori dal PC: il database, gli allegati e `.env`, le cui password non si possono rigenerare.
+**Backup.** Keep these three things outside the PC: the database, the attachments and `.env`, whose passwords cannot be generated again. They hold personal data and keys, so these commands encrypt them with a passphrase that `gpg` asks for:
 
 ```bash
-sudo docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db > crm.dump
-sudo docker compose exec -T crm-backend tar -cf - -C /app/media . > media.tar
+export GPG_TTY=$(tty); sudo -v
+sudo docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db | gpg -c -o ~/crm.dump.gpg
+sudo docker compose exec -T crm-backend tar -cf - -C /app/media . | gpg -c -o ~/crm-media.tar.gpg
+sudo cat .env | gpg -c -o ~/crm-env.gpg
 ```
 
-**Aggiornare BottleCRM.** Fai un backup, cambia `BOTTLECRM_VERSION` in `.env` con una [versione pubblicata](https://github.com/django-crm/Django-CRM/releases), poi:
+A backup still holds requests that the CRM has since deleted, so keep only the most recent ones.
+
+**Updating BottleCRM.** Only the latest release gets security fixes, and nothing updates it for you: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 
 ```bash
 sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 ```
 
-**Dopo una modifica a questa cartella o a `contact-intake`:** `sudo git pull && sudo docker compose up -d --build --wait`.
+**After a change to this folder or to `contact-intake`:** `sudo git pull && sudo docker compose up -d --build --wait`.

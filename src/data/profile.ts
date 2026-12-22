@@ -238,7 +238,7 @@ const privacySections: PolicySection[] = [
   {
     heading: 'Who else handles it',
     paragraphs: [
-      'Cloudflare carries all traffic to this site and runs Turnstile, the check that the form was sent by a person; it processes your data, including your IP address, in transit to do so.',
+      'Cloudflare carries all traffic to this site and runs Turnstile, the check that the form was sent by a person; it processes your data, including your IP address, in transit to do so. Cloudflare is a US company: for data that leaves the European Economic Area it relies on the EU–US Data Privacy Framework and on the European Commission’s standard contractual clauses.',
       'Hostinger provides the email service that tells me about your request and that I use to reply to you.',
     ],
   },

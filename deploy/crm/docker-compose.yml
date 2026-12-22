@@ -2,7 +2,8 @@
 #
 # Adapted from docker/production/docker-compose.yml in django-crm/Django-CRM (v1.45.1), without
 # its Caddy: the site's Caddy reaches `crm-frontend` and `contact-intake` over the shared `edge`
-# network. The API stays on this project's own network, and no port is published.
+# network. No port is published, and the two containers that receive traffic from outside reach the
+# API but neither the database nor Redis.
 name: crm
 
 x-backend: &backend
@@ -39,9 +40,11 @@ services:
       LEAD_WEBHOOK_ID: ${LEAD_WEBHOOK_ID:-}
       LEAD_WEBHOOK_KEY: ${LEAD_WEBHOOK_KEY:-}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+    read_only: true
+    cap_drop: [ALL]
     volumes:
       - outbox:/data
-    networks: [default, edge]
+    networks: [api, edge]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
       interval: 60s
@@ -59,7 +62,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ADDRESS_HEADER: X-Forwarded-For
       XFF_DEPTH: "1"
-    networks: [default, edge]
+    networks: [api, edge]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 10s
@@ -72,6 +75,7 @@ services:
 
   crm-backend:
     <<: *backend
+    networks: [default, api]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz/', timeout=4)"]
       interval: 10s
@@ -150,6 +154,7 @@ services:
       retries: 5
 
 networks:
+  api:
   # Created once on the server and shared with the site's Caddy.
   edge:
     external: true

@@ -56,6 +56,18 @@ inside() { docker compose exec -T contact-intake wget -qO- "$@"; }
 echo "--- The app answers on the network Caddy uses"
 inside --header 'Host: crm.riccardozuliani.com' http://crm-frontend:3000/login | grep --quiet '<html'
 
+echo "--- The containers reachable from outside cannot reach the database or Redis"
+for service in contact-intake crm-frontend; do
+  for target in crm-db:5432 crm-redis:6379; do
+    docker compose exec -T "$service" node -e "
+      const [host, port] = '$target'.split(':');
+      require('node:net').connect({ host, port, timeout: 3000 })
+        .on('connect', () => process.exit(1))
+        .on('timeout', () => process.exit(0))
+        .on('error', () => process.exit(0));" || { echo "$service reaches $target" >&2; exit 1; }
+  done
+done
+
 echo "--- A form request becomes a lead"
 inside --header 'Accept: application/json' \
   --post-data 'name=Ada+Lovelace&email=ada%40example.com&company=&topic=project&message=Hello&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
