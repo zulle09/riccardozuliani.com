@@ -1,0 +1,18 @@
+---
+import DocPage from '../components/DocPage.astro';
+import Base from '../layouts/Base.astro';
+import { notFound, profile } from '../data/profile';
+---
+
+<Base title={`${notFound.title} — ${profile.name}`} noindex>
+  <DocPage label={notFound.label} title={notFound.title}>
+    <p>{notFound.body}</p>
+    {
+      notFound.links.map((link) => (
+        <p>
+          <a href={link.href}>{link.label}</a>
+        </p>
+      ))
+    }
+  </DocPage>
+</Base>

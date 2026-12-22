@@ -110,3 +110,31 @@ test('privacy page links back to the home page sections and is linked from the f
   assertHas(readDist('privacy/index.html'), /href="\/#about"/);
   assertHas(readDist('index.html'), /<footer[\s\S]*href="\/privacy\/"/);
 });
+
+test('services lead to work shown on the page, and the AI assistant is marked as a paid extra', () => {
+  const html = readDist('index.html');
+  const services = html.match(/<section[^>]*id="services"[\s\S]*?<\/section>/)?.[0] ?? '';
+  const targets = [...services.matchAll(/href="#([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(targets.length, 4);
+  for (const id of targets) assertHas(html, new RegExp(`<li[^>]* id="${id}"`));
+  assertHas(services, /at additional cost<\/p>\s*<h3[^>]*>AI assistant for your documents/);
+});
+
+test('home page shows the latest article', () => {
+  const newest = readDist('blog/index.html').match(/class="row" href="(\/blog\/[^"]+)"/)?.[1];
+  assert.ok(newest, 'expected an article in the blog list');
+  assertHas(readDist('index.html'), new RegExp(`<section class="latest"[\\s\\S]*?href="${newest}"`));
+});
+
+test('contact link in the header works from every page', () => {
+  assertHas(readDist('index.html'), /class="contact-link" href="#contact"/);
+  assertHas(readDist('blog/index.html'), /class="contact-link" href="\/#contact"/);
+});
+
+test('error page is noindex, out of the sitemap and leads back to the site', () => {
+  const html = readDist('404.html');
+  assertHas(html, /<meta name="robots" content="noindex"/);
+  assertHas(html, /<main[\s\S]*<a href="\/"/);
+  assertHas(html, /<main[\s\S]*<a href="\/blog\/"/);
+  assertLacks(readDist('sitemap-0.xml'), /404/);
+});

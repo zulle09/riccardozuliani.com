@@ -10,7 +10,7 @@ const revisionFor = (position: number) => String.fromCharCode(64 + experience.le
   <ol class="revisions">
     {
       experience.map((job, position) => (
-        <li class="entry" data-reveal>
+        <li class="entry" id={job.id} data-reveal>
           <div class="meta">
             <p class="label rev">Rev. {revisionFor(position)}</p>
             <p class="dates">
