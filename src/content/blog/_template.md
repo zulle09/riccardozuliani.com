@@ -1,19 +1,19 @@
 ---
-# Copia questo file con un nome tipo "ai-agents-for-smes.md" (il nome diventa l'URL /blog/ai-agents-for-smes/)
-# I file che iniziano con "_" vengono ignorati.
+# Copy this file with a name like "ai-agents-for-smes.md" (the name becomes the address /blog/ai-agents-for-smes/)
+# Files starting with "_" are ignored.
 title: 'Article title'
 description: 'One or two sentences (max 200 characters): shown in the list, on Google and in the LinkedIn preview.'
 pubDate: 2027-01-15
 # updatedDate: 2027-02-01
-lang: en # en (predefinito) oppure it
-tags: ['AI', 'Agenti LLM']
-draft: true # true = visibile solo con npm run dev; metti false per pubblicare
-# linkedinUrl: https://www.linkedin.com/posts/... # facoltativo: link al post LinkedIn di riassunto
+lang: en # en (default) or it
+tags: ['AI', 'LLM agents']
+draft: true # true = visible only with npm run dev; set false to publish
+# linkedinUrl: https://www.linkedin.com/posts/... # optional: link to the LinkedIn post that sums it up
 ---
 
-Testo in Markdown. L'invito a contattarti viene aggiunto in automatico in fondo a ogni articolo.
+Text in Markdown. The invitation to contact you is added automatically at the end of every article.
 
-## Sottotitolo
+## Subheading
 
-- elenco
-- puntato
+- bullet
+- list
