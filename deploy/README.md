@@ -15,6 +15,7 @@ you, away from home ──Tailscale──▶ SSH on the PC
 | `Dockerfile` | Builds the site and packs it into one image with Caddy |
 | `caddy/Caddyfile` | Host names, caching, redirect from `www` |
 | `caddy/paths/`, `caddy/hosts/` | One route per extra app (path or subdomain) |
+| `editor/` | The page for writing articles, with [its own guide](editor/README.md) |
 | `compose.yml` | The PC's two containers: `caddy` and `cloudflared` |
 | `install.sh` | Sets up a fresh Ubuntu Server and locks it down |
 | `host/` | Rules for the PC: container firewall, SSH, Docker, updates, Tailscale |

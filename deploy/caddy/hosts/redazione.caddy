@@ -1,0 +1,23 @@
+# Article editor (deploy/editor): a static page that talks to GitHub from the browser.
+# It has its own host name so that scripts on the public site can't read the GitHub
+# token the editor keeps in localStorage. Cloudflare Access sits in front of it.
+http://redazione.riccardozuliani.com {
+	root * /srv-editor
+	encode zstd gzip
+
+	header {
+		# GitHub is the only outside address the page may contact.
+		Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' blob: data: https://avatars.githubusercontent.com; media-src blob:; frame-src blob:; connect-src 'self' blob: data: https://api.github.com https://www.githubstatus.com; manifest-src blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Cross-Origin-Opener-Policy same-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Cloudflare must not store the editor: Access would no longer decide who gets it.
+	header Cache-Control "private, no-cache"
+
+	file_server
+}

@@ -3,7 +3,7 @@ import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 
 // Blog posts: one Markdown file per post in src/content/blog/. The file name is the URL slug.
-// Files starting with "_" (like _template.md) are ignored.
+// Files starting with "_" are ignored.
 const blog = defineCollection({
   loader: glob({ base: './src/content/blog', pattern: '**/[^_]*.{md,mdx}' }),
   schema: z.object({

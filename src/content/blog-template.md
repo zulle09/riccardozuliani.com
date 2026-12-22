@@ -1,6 +1,5 @@
 ---
-# Copy this file with a name like "ai-agents-for-smes.md" (the name becomes the address /blog/ai-agents-for-smes/)
-# Files starting with "_" are ignored.
+# Copy this file into blog/ with a name like "ai-agents-for-smes.md" (the name becomes the address /blog/ai-agents-for-smes/)
 title: 'Article title'
 description: 'One or two sentences (max 200 characters): shown in the list, on Google and in the LinkedIn preview.'
 pubDate: 2027-01-15
