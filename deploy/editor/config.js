@@ -30,7 +30,7 @@ export const config = {
     },
     // Outside services, blocked by the page's Content-Security-Policy anyway.
     stock_assets: { providers: [] },
-    image_creation: { methods: ['camera', 'screenshot'] },
+    image_creation: { methods: ['screenshot'] },
   },
   slug: { encoding: 'ascii', clean_accents: true },
   // An empty optional date or link would fail the Astro build, so leave the property out.
