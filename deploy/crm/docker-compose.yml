@@ -178,6 +178,22 @@ services:
       crm-backend:
         condition: service_healthy
 
+  # Emails OWNER_EMAIL a summary on Monday morning. crm-worker sends it, so the mailbox
+  # password stays there. It sees when the last backup was made, not the backups or their settings.
+  crm-summary:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      DJANGO_SETTINGS_MODULE: crm.settings
+      PYTHONPATH: /app
+    command: ["python", "/summary.py"]
+    volumes:
+      - backups:/backups:ro
+      - ./summary.py:/summary.py:ro
+    depends_on:
+      crm-worker:
+        condition: service_healthy
+
   crm-db:
     image: postgres:16-alpine
     # Errors without the rows and statements they are about.
@@ -234,3 +250,5 @@ volumes:
     driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/schedule" }
   payments:
     driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/payments" }
+  backups:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/backups" }

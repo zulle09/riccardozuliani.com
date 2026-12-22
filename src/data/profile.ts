@@ -296,6 +296,7 @@ const privacySections: PolicySection[] = [
       'Cloudflare carries all traffic to this site and runs Turnstile, the check that the form was sent by a person; it processes your data, including your IP address, in transit to do so. Cloudflare is a US company: for data that leaves the European Economic Area it relies on the EU–US Data Privacy Framework and on the European Commission’s standard contractual clauses.',
       'Cloudflare also uses what Turnstile reads from your browser (your IP address, technical details of the connection and the browser’s name and version) to get better at telling people from bots. For that purpose it is a data controller of its own.',
       'Hostinger provides the email service that tells me about your request and that I use to reply to you.',
+      'Backups are encrypted before they leave my server and are stored with Cloudflare in the European Union. Cloudflare does not have the key to read them.',
     ],
     link: {
       label: 'Cloudflare’s Turnstile privacy addendum',

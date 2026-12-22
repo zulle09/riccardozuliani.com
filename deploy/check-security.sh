@@ -47,6 +47,12 @@ else
   [[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /srv/crm)" 2>/dev/null)" == *crypt* ]] &&
     [ -z "$(swapon --show)" ]
   report "CRM data encrypted"
+  if [ ! -e /srv/crm/backup.conf ]; then
+    echo "-       CRM backups not set up yet: sudo $PWD/crm/setup-backups.sh"
+  else
+    [ -n "$(find /srv/crm/backups/last -mmin -2880 2>/dev/null)" ]
+    report "CRM backed up in the last two days"
+  fi
 fi
 
 [ "$(systemctl is-enabled unattended-upgrades)" = enabled ]

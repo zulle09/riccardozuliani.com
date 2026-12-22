@@ -7,6 +7,8 @@ site form ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──�
                               └─ Turnstile check, copy on disk until the CRM confirms
 you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
 payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger calendar
+every Monday ──▶ crm-summary ──▶ email to you
+every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 ```
 
 | File | What it does |
@@ -16,11 +18,13 @@ payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger
 | `simplify.sh`, `simplify.py` | Leave only requests, clients, projects and payments in the menu |
 | `owner_only.py` | Lets only `info@` sign in to BottleCRM |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
+| `summary.py` | Emails you the summary on Monday morning |
+| `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
 | `theme.html`, `theme.mjs` | The website's logo and colours and the Light, Auto and Dark switch, added to BottleCRM's pages when it starts |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
-| `smoke-test.sh`, `fake-hostinger.py` | Test the whole path from form to lead, and the payments with a stand-in calendar; run in CI, never on a real CRM |
+| `smoke-test.sh`, `fake-hostinger.py` | Test the whole path from form to lead, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
 **Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
@@ -82,6 +86,26 @@ The form appears only when the site is built with the *site key*, and only in th
 3. Send a test request from the site: it must appear among the leads and reach you by email.
 4. Make sure the alert for when the form is off reaches you. GitHub sends it to whoever last turned the check on, so in **Actions → Check the contact form**, open the **…** menu and choose **Disable workflow**, then **Enable workflow**. In your [GitHub notification settings](https://github.com/settings/notifications), emails for Actions must be on.
 
+### 6. Turn on the backups
+
+Until you do this, the data exists only on the PC. In the Cloudflare dashboard, open **Storage & databases → R2**. Cloudflare may ask for a payment method, but up to 10 GB is [free](https://developers.cloudflare.com/r2/pricing/).
+
+1. **Create bucket**: name `crm-backups`, and under **Location** choose **Specify jurisdiction → EU**. It can't be changed later. Leave public access off.
+2. In the bucket's **Settings**, add two rules. Leave the prefix empty in both, so that they cover every file.
+   - **Object lifecycle rules → Add rule**: delete objects **60 days** after they are uploaded. This keeps the privacy notice's promise that backups don't last more than 90 days.
+   - **Bucket lock rules → Add rule**: keep objects for **30 days**. Until then the PC's token can't delete or overwrite a backup, so someone who breaks into the PC can't either.
+3. Back in the R2 overview, **API Tokens → Manage → Create Account API token**: permission **Object Read & Write**, **Apply to specific buckets only**, and choose `crm-backups`. Cloudflare shows the two keys only once.
+4. On the PC:
+
+   ```bash
+   cd /opt/riccardozuliani/deploy/crm
+   sudo ./setup-backups.sh
+   ```
+
+   It asks for the bucket's address (**S3 API** in its settings, like `https://….eu.r2.cloudflarestorage.com/crm-backups`) and the two keys, and warns you if the lock rule is missing. Then it shows your **backup key**. Save it in your password manager: **without it no backup can be opened**, and the PC does not keep it.
+
+The script makes the first backup right away. Check that you see it in the bucket.
+
 ## Who can sign in
 
 Only `info@riccardozuliani.com`, the address in `OWNER_EMAIL` in `.env`. BottleCRM alone would give an account to anyone who asks for a sign-in link. Here it refuses every other address, also with Google or an invitation from the CRM's settings: no email goes out and no account is created. This holds even if Cloudflare Access is set up wrong.
@@ -123,6 +147,60 @@ The **Invoices** page shows what is late, due and paid. The project's **Invoices
 
 **Leave the Estimates and Recurring tabs alone.** The CRM's pages cannot delete what you create there, and a client who has some can't be deleted either. BottleCRM does not issue Italian electronic invoices: keep using your usual tool for estimates and invoices.
 
+## The Monday summary
+
+Every Monday at 7:00 you get an email with:
+
+- the requests that arrived since the last summary, with their topic and day;
+- the payments that are late, and those due within 7 days;
+- the active projects;
+- when the last backup was made. The subject warns you if the nightly backup is not working, or if Cloudflare stops deleting the old ones.
+
+Each line links to its page in the CRM. If the CRM is locked on Monday morning, the email leaves soon after you unlock it. The first one comes on the first Monday after the installation.
+
+**What it leaves out.** Emails stay in the mailbox after the CRM has deleted a request. So the summary has no sender's name or address, no message and no amount. It does show the names you gave to projects and payments: if you don't want a client's name in there, don't put it in the project's name.
+
+It goes only to `info@`, the address in `OWNER_EMAIL`. To get it at another time, change `SEND_HOUR` in `summary.py`.
+
+## Backups
+
+Every night at 3:00 the PC encrypts the database and the attachments and sends them to your bucket in Cloudflare R2. Nights when the storage is locked are skipped. The Monday email tells you if the backups stop.
+
+**Who can open them.** Only someone with your backup key. The PC has just the half that encrypts, so neither a thief, nor someone who breaks into the PC, nor Cloudflare can read them.
+
+**Before a risky change**, such as an update of BottleCRM, make one by hand:
+
+```bash
+sudo ./backup.sh
+```
+
+**`.env` is not in the backup** and needs no copy: a new installation makes new keys, and the rest comes from Cloudflare, Hostinger and the CRM.
+
+**Try a restore once**, while the CRM is still empty or nearly so. It is the only way to know that the key you saved works.
+
+### Restoring a backup
+
+This replaces everything in the CRM:
+
+```bash
+cd /opt/riccardozuliani/deploy/crm
+sudo ./restore.sh
+```
+
+It lists the backups, asks which one you want and for your backup key, opens the backup, and only then asks you to confirm. If you downloaded a backup from Cloudflare yourself, add its path to the command.
+
+**On a new PC**, first do [step 2](#2-start-the-crm) of the installation, with the latest `BOTTLECRM_VERSION` in `.env`. Then run `sudo ./setup-backups.sh` with a new R2 token and paste the backup key you already have. It connects the bucket without sending the empty CRM there. Then restore.
+
+**After a break-in or a theft**, don't trust the newest backup. The key proves that a backup can be opened, not who made it: someone who had the PC's settings could have sent one of their own. Do this before you restore:
+
+1. In Cloudflare, delete the PC's R2 token, so that nothing more can be sent.
+2. In the bucket, look at when each backup was **uploaded**, not at the date in its name. Choose one from before the break-in, and paste its name when `restore.sh` asks.
+
+Afterwards:
+
+- **On a new PC, connect the form again.** In **Settings → Lead capture**, open the website's webhook and press **Replace key**. Put the code in its address and the new key in `.env`, as in [step 4](#4-connect-the-form), then run `sudo docker compose up -d`. Don't create another webhook: the daily job finds the website's old requests by this one.
+- **Delete again** whoever you had deleted by hand after the backup was made.
+
 ## Security and privacy
 
 | What | How it is protected | What risk remains |
@@ -130,13 +208,14 @@ The **Invoices** page shows what is late, due and paid. The project's **Invoices
 | Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, and at most 5 requests per visitor every 10 minutes. In total, 100 an hour from people Turnstile verified and 10 from the rest. The service that receives them runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Unverified]`. Someone could use up the 10 on purpose: until the hour is over, visitors Turnstile cannot verify would see an error and your email address |
 | CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM accepts only `info@` and sends it a link | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
 | BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, only `crm-payments` gets the calendar token, and neither answers web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
+| Backups | Encrypted on the PC for a key that only you have, then kept by Cloudflare in the EU. They delete themselves after 60 days, and the PC's token can't delete those of the last 30 | Someone who gets into your Cloudflare account can't read them but can delete them. If you lose the backup key, nobody can open them |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
 ### Where the data is
 
-Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored.
+Requests are on the PC and, encrypted, in the [backups](#backups). On the PC they are in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. The [Monday summary](#the-monday-summary) names no sender either. Visitors' IP addresses are not stored.
 
-All of this, the attachments, the settings, the mailbox password and the calendar token are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
+All of this, the attachments, the settings, the mailbox password, the calendar token and the backup settings are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
 
 - **The technical logs.** They leave out what they can, but an error can quote an address or another detail, and the log of sign-ins to the CRM can hold your own IP address. They hold 30 MB per container, then the oldest lines go.
 - **The CRM's own keys** (database, sessions, Turnstile), which Docker saves with the containers. Without the database they open nothing.
@@ -145,11 +224,13 @@ The storage protects a PC that is off. While the CRM runs it is open, like on an
 
 **What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead, client, project or payment is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
 
-**What is not.** Clients, emails you exchange with people and old backups are yours to delete. If someone asks you to erase their data, delete in this order:
+**What is not.** Clients and the emails you exchange with people are yours to delete. If someone asks you to erase their data, delete in this order:
 
 1. the payments, as in [Payments](#payments): a client who still has one can't be deleted;
 2. the project, the contact, the account and the lead;
-3. the emails, and the backups that contain them.
+3. the emails, including Monday summaries that name their project.
+
+Their data stays in the encrypted backups until these expire, at most 60 days later, as the privacy notice says. If you restore a backup in the meantime, delete them again.
 
 If you turned tasks, time or deals on again, delete those first: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices. To clear the old technical logs too, run `sudo docker compose up -d --force-recreate`.
 
@@ -170,36 +251,15 @@ cd /opt/riccardozuliani/deploy/crm
 sudo docker compose ps                          # contact-intake "unhealthy" = requests stuck for over 15 minutes
 sudo docker compose logs -f contact-intake      # what arrived, without personal data
 sudo docker compose logs crm-payments           # whether the calendar is up to date
+sudo docker compose logs crm-summary            # whether the Monday email left
+sudo journalctl -u riccardozuliani-crm-backup   # how the nightly backups went
 ```
-
-**Backup.** Keep two things outside the PC: the database and the attachments. They hold personal data, so these commands encrypt them with a passphrase that `gpg` asks for:
-
-```bash
-export GPG_TTY=$(tty); sudo -v
-sudo docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db | gpg -c -o ~/crm.dump.gpg
-sudo docker compose exec -T crm-backend tar -cf - -C /app/media . | gpg -c -o ~/crm-media.tar.gpg
-```
-
-`.env` needs no backup: a new installation makes new keys, and the rest comes from Cloudflare, Hostinger and the CRM. A backup still holds requests that the CRM has since deleted. **Delete backups older than 90 days**: the privacy notice promises it.
-
-**Restoring a backup** replaces everything in the CRM. On a new PC, first do [step 2](#2-start-the-crm) of the installation, with the latest `BOTTLECRM_VERSION` in `.env`. Copy the two files to your home folder on the PC, then:
-
-```bash
-export GPG_TTY=$(tty); sudo -v
-sudo docker compose stop && sudo docker compose up -d --wait crm-db
-gpg -d ~/crm.dump.gpg | sudo docker compose exec -T crm-db pg_restore -U postgres --clean --if-exists --create --exit-on-error -d postgres
-sudo docker compose up -d --wait
-gpg -d ~/crm-media.tar.gpg | sudo docker compose exec -T crm-backend tar -xf - -C /app/media
-```
-
-- **On a new PC, connect the form again.** In **Settings → Lead capture**, open the website's webhook and press **Replace key**. Put the code in its address and the new key in `.env`, as in [step 4](#4-connect-the-form), then run `sudo docker compose up -d`. Don't create another webhook: the daily job finds the website's old requests by this one.
-- **Delete again** whoever you had deleted by hand after the backup was made.
 
 **Changing the app password.** Put the new one in `/srv/crm/email-password` with `sudo nano`, then run `sudo docker compose restart crm-worker`.
 
 **Adding or changing the calendar token.** Put it alone in `/srv/crm/calendar-token` with `sudo nano`, in place of the old one, then run `sudo docker compose restart crm-payments`. When `sudo docker compose logs crm-payments` says that the token works, revoke the old one in Hostinger.
 
-**Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
+**Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Run `sudo ./backup.sh`, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 
 ```bash
 sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait

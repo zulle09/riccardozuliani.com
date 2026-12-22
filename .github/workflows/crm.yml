@@ -14,7 +14,7 @@ permissions:
 jobs:
   smoke-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -26,6 +26,9 @@ jobs:
           sudo cp /tmp/daemon.json /etc/docker/daemon.json
           sudo systemctl restart docker
           docker info --format '{{.SecurityOptions}}' | grep no-new-privileges
+
+      - name: Install age, which encrypts the backups
+        run: sudo apt-get update && sudo apt-get install --yes age
 
       - name: Form request to lead, with BottleCRM's published images
         run: deploy/crm/smoke-test.sh
