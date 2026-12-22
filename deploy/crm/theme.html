@@ -1,0 +1,163 @@
+<style>
+  /* BottleCRM's colours replaced with the website's, from src/styles/global.css: keep them equal.
+     --v2-* is used by the pages in use, the other names by its older pages. BottleCRM's own red,
+     amber and olive for late, waiting and done stay. */
+  html,
+  html .v2-root {
+    color-scheme: light;
+    --v2-paper: #f4f5f3;
+    --v2-card: #ffffff;
+    --v2-line-soft: #e8ebe7;
+    --v2-line: #cdd3ce;
+    --v2-ink: #111417;
+    --v2-slate: #4a5359;
+    --v2-hover: rgb(17 20 23 / 0.03);
+    --v2-ember: #0b7a5e;
+    --v2-ember-soft: rgb(11 122 94 / 0.09);
+    --v2-ember-line: rgb(11 122 94 / 0.45);
+    --crm-on-accent: #ffffff;
+  }
+  html.dark,
+  html.dark .v2-root {
+    color-scheme: dark;
+    --v2-paper: #0d1012;
+    --v2-card: #13171a;
+    --v2-line-soft: #1b2024;
+    --v2-line: #2a3136;
+    --v2-ink: #e6e9e7;
+    --v2-slate: #9ba59f;
+    --v2-hover: rgb(230 233 231 / 0.04);
+    --v2-ember: #3ddc97;
+    --v2-ember-soft: rgb(61 220 151 / 0.12);
+    --v2-ember-line: rgb(61 220 151 / 0.45);
+    --crm-on-accent: #04110d;
+  }
+  html:root,
+  html.dark,
+  html .v2-root {
+    /* Names BottleCRM uses without defining them, so they would stay light in the dark theme. */
+    --v2-rule: var(--v2-line);
+    --v2-bg: var(--v2-paper);
+    --v2-bg-sunk: var(--v2-line-soft);
+    --v2-paper-2: var(--v2-line-soft);
+    --v2-wash: var(--v2-line-soft);
+    --v2-ink-soft: var(--v2-slate);
+    --v2-moss-bg: color-mix(in srgb, var(--v2-moss) 14%, transparent);
+    --background: var(--v2-paper);
+    --foreground: var(--v2-ink);
+    --primary: var(--v2-ember);
+    --primary-foreground: var(--crm-on-accent);
+    --ring: var(--v2-ember);
+    --color-primary-default: var(--v2-ember);
+    accent-color: var(--v2-ember); /* checkboxes */
+  }
+  html .v2-root .v2-btn-primary,
+  html .v2-root .v2-fab { color: var(--crm-on-accent); }
+  /* BottleCRM dims the page behind an open menu with the text colour, a white haze in the dark. */
+  html.dark .v2-root [class*='-scrim'] { background: rgb(0 0 0 / 0.6); }
+
+  /* The website's logo in place of the organization's initial and of BottleCRM's logo. */
+  html .v2-mark,
+  html .v2-auth-brand::before {
+    background: url('{{logo}}') center / contain no-repeat;
+  }
+  html .v2-mark { color: transparent; }
+  html .v2-auth-brand::before { content: ''; width: 32px; height: 32px; }
+  html .v2-auth-brand::after {
+    content: 'Riccardo Zuliani';
+    font-size: 17px;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+  }
+  html .v2-root .v2-auth-brand > * { display: none; }
+
+  .crm-theme {
+    display: flex;
+    gap: 2px;
+    margin: 8px 0 0;
+    padding: 2px;
+    border: 1px solid var(--v2-line);
+    border-radius: 7px;
+  }
+  .crm-theme button {
+    flex: 1;
+    min-height: 26px;
+    border: 0;
+    border-radius: 5px;
+    background: none;
+    color: var(--v2-slate);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .crm-theme button:hover { color: var(--v2-ink); }
+  .crm-theme button[aria-pressed='true'] {
+    background: var(--v2-line);
+    color: var(--v2-ink);
+    font-weight: 640;
+  }
+  @media (max-width: 768px) {
+    .crm-theme button { min-height: 40px; }
+  }
+</style>
+<script>
+  // BottleCRM has a dark theme, under `.dark`, but nothing that turns it on. In the head, so that
+  // the page is never drawn in the wrong theme first.
+  (() => {
+    const root = document.documentElement;
+    const device = matchMedia('(prefers-color-scheme: dark)');
+    const names = { light: 'Light', auto: 'Auto', dark: 'Dark' };
+    let choice;
+
+    const read = () => {
+      let saved;
+      try { saved = localStorage.getItem('crm-theme'); } catch {}
+      choice = Object.hasOwn(names, saved ?? '') ? saved : 'auto';
+    };
+    const show = () => {
+      root.classList.toggle('dark', choice === 'dark' || (choice === 'auto' && device.matches));
+      for (const button of document.querySelectorAll('.crm-theme button')) {
+        button.setAttribute('aria-pressed', String(button.value === choice));
+      }
+    };
+    const addSwitch = () => {
+      // Svelte adds this element once it has taken over the page. A switch added before that
+      // would make it throw the page away and draw it again.
+      if (!document.getElementById('svelte-announcer')) return;
+      // The sidebar, and on a phone the menu, which is created each time it opens.
+      for (const foot of document.querySelectorAll('.v2-nav-foot')) {
+        if (foot.querySelector('.crm-theme')) continue;
+        const group = document.createElement('div');
+        group.className = 'crm-theme';
+        group.setAttribute('role', 'group');
+        group.setAttribute('aria-label', 'Theme');
+        for (const [value, name] of Object.entries(names)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.value = value;
+          button.textContent = name;
+          if (value === 'auto') button.title = 'Follow this device';
+          button.addEventListener('click', () => {
+            choice = value;
+            try { localStorage.setItem('crm-theme', value); } catch {}
+            show();
+          });
+          group.append(button);
+        }
+        foot.append(group);
+        show();
+      }
+    };
+
+    document.querySelector('link[rel=icon]').href = '{{logo}}';
+    read();
+    show();
+    device.addEventListener('change', show);
+    // Another tab changed it.
+    addEventListener('storage', () => { read(); show(); });
+    // Browsers print without backgrounds, which would leave light text on white paper.
+    addEventListener('beforeprint', () => root.classList.remove('dark'));
+    addEventListener('afterprint', show);
+    new MutationObserver(addSwitch).observe(root, { childList: true, subtree: true });
+  })();
+</script>

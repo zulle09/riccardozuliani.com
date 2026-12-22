@@ -63,6 +63,13 @@ services:
   crm-frontend:
     image: ghcr.io/django-crm/bottlecrm-frontend:${BOTTLECRM_VERSION}
     restart: unless-stopped
+    # Adds the website's logo, colours and light/automatic/dark themes, then starts the app as
+    # the image does.
+    command: ["node", "/theme.mjs"]
+    volumes:
+      - ./theme.mjs:/theme.mjs:ro
+      - ./theme.html:/theme.html:ro
+      - ../../public/favicon.svg:/logo.svg:ro
     environment:
       PUBLIC_DJANGO_API_URL: http://crm-backend:8000
       RELAY_SECRET: ${RELAY_SECRET:?run create-env.sh first}

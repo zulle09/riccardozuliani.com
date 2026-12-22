@@ -245,7 +245,7 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 
 ## The CRM
 
-[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
+[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
 
 | Container | Job |
 |---|---|
@@ -385,7 +385,7 @@ What is up to you:
 | Edit text, services, experience, projects, skills or partners | `src/data/profile.ts` |
 | Publish an article | A file in `src/content/blog/`, or the editor |
 | Replace the CV or the presentation | The PDF in `public/`, with the same file name |
-| Change colours, sizes or spacing | `src/styles/global.css`. A new accent colour also needs a new `public/og-image.png` |
+| Change colours, sizes or spacing | `src/styles/global.css`, and the same values in `deploy/crm/theme.html` for the CRM. A new accent colour also needs a new `public/og-image.png` |
 | Add a section | An entry in `navItems`, a component wrapped in `Sheet`, and a line in `src/pages/index.astro` |
 | Add an icon | `src/components/Icon.astro` |
 | Change a form field or limit | `contactForm` in `profile.ts`, `ContactForm.astro` and `deploy/contact-intake/server.mjs` |
