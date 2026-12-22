@@ -13,7 +13,6 @@ visitatore ──HTTPS──▶ Cloudflare ◀──tunnel── cloudflared ─
 | `Dockerfile` | Costruisce il sito e lo mette in un'immagine con Caddy |
 | `caddy/Caddyfile` | Indirizzi, cache, redirect da `www` |
 | `caddy/paths/`, `caddy/hosts/` | Una rotta per ogni app aggiuntiva (percorso o sottodominio) |
-| `editor/` | La pagina di redazione degli articoli |
 | `compose.yml` | I due container del PC: `caddy` e `cloudflared` |
 | `install.sh` | Prepara un Ubuntu Server appena installato |
 | `update.sh` | Scarica la versione nuova; parte da solo ogni 10 minuti |
@@ -120,48 +119,3 @@ Per aprire il CRM all'esterno, in quest'ordine:
 Il percorso del form non richiede altro: passa dalla route del dominio principale.
 
 Per altre app: la rotta è un file in `caddy/paths/` (percorso) o in `caddy/hosts/` (sottodominio) ed entra nell'immagine con il push successivo. Usa solo sottodomini di primo livello: il certificato gratuito di Cloudflare non copre `api.crm.riccardozuliani.com`.
-
-## Redazione degli articoli
-
-`redazione.riccardozuliani.com` è un editor ([Sveltia CMS](https://sveltiacms.app/en/docs)) per scrivere gli articoli del blog dal browser. È una pagina statica dentro l'immagine del sito: quando salvi, il tuo browser crea un commit su `main` tramite GitHub, e il sito si aggiorna come dopo ogni altro push. Sul PC di casa non passa e non resta nessuna credenziale.
-
-### Attivarla
-
-Il sito deve già passare da Cloudflare (punto 4). In quest'ordine:
-
-1. **GitHub → Settings → Password and authentication**: attiva la verifica in due passaggi, se non c'è già.
-2. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `redazione.riccardozuliani.com`, policy **Allow** con la sola tua email.
-3. Nel tunnel aggiungi la route `redazione.riccardozuliani.com` verso `http://caddy:80`.
-4. Crea il token da [questa pagina già compilata](https://github.com/settings/personal-access-tokens/new?name=Redazione+riccardozuliani.com&target_name=zulle09&expires_in=90&contents=write). In **Repository access** scegli **Only select repositories** e poi solo `riccardozuliani.com`. L'unico permesso da dare è **Contents: Read and write**.
-5. Apri `https://redazione.riccardozuliani.com`, entra con la tua email, scegli **Accedi con Token di Accesso** e incolla il token. Il browser lo ricorda.
-
-Dopo 90 giorni il token scade: ne crei un altro allo stesso modo.
-
-### Scrivere
-
-- **Nuovo** apre un articolo vuoto, con **Bozza** attiva. Per pubblicare spegni **Bozza** e salva.
-- Una bozza non compare sul sito, ma il repository è pubblico: chi lo guarda su GitHub può leggerla. Non scriverci niente di riservato.
-- Le immagini vengono convertite in WebP e finiscono in `public/images/blog/`. Compila sempre **Testo Alternativo**.
-
-### Sicurezza
-
-| Rischio | Protezione |
-|---|---|
-| Qualcuno trova l'indirizzo | Cloudflare Access fa entrare solo la tua email; senza token l'editor non può comunque salvare nulla |
-| Uno script del sito pubblico legge il token | L'editor è su un sottodominio suo: il browser tiene separati i dati dei due indirizzi |
-| Il codice dell'editor viene alterato | Versione fissa e verificata in `editor/package-lock.json`, servita dal PC e non da un CDN |
-| La pagina manda dati altrove | La Content-Security-Policy in `caddy/hosts/redazione.caddy` permette connessioni solo verso GitHub |
-| Il token viene rubato | Vale per un solo repository, non può modificare i workflow di GitHub e scade |
-
-Quello che resta: chi ha il token può cambiare qualunque altro file del repository, compresa la configurazione in `deploy/`, e Cloudflare Access non lo ferma perché il token funziona direttamente su GitHub. Usa la redazione solo da un computer tuo. Se pensi che il token sia uscito:
-
-1. Revocalo in [GitHub → Personal access tokens](https://github.com/settings/personal-access-tokens).
-2. Guarda gli ultimi [commit su `main`](https://github.com/zulle09/riccardozuliani.com/commits/main) e annulla quelli che non riconosci.
-
-### Aggiornare l'editor
-
-```bash
-cd deploy/editor
-npm install --save-exact @sveltia/cms@latest
-npm run dev    # prova su http://localhost:5173
-```
