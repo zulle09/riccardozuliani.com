@@ -12,6 +12,7 @@ interface Props {
   lang?: 'en' | 'it';
   /** Set for blog posts: switches og:type to "article" and the JSON-LD to a BlogPosting. */
   article?: { headline: string; published: Date; modified?: Date; tags?: string[] };
+  noindex?: boolean;
 }
 
 const {
@@ -19,6 +20,7 @@ const {
   description = profile.description,
   lang = 'en',
   article,
+  noindex = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -67,6 +69,7 @@ const structuredData = article
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
     <link rel="canonical" href={canonical.href} />
     <meta name="generator" content={Astro.generator} />
     <meta name="theme-color" content="#f4f5f3" />

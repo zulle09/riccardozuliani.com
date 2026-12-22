@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "test": "astro build && node --test \"tests/**/*.test.mjs\"",
+    "test": "PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA astro build && node --test \"tests/**/*.test.mjs\" \"deploy/**/*.test.mjs\"",
     "astro": "astro"
   },
   "dependencies": {

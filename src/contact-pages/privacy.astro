@@ -1,0 +1,25 @@
+---
+import DocPage from '../components/DocPage.astro';
+import Base from '../layouts/Base.astro';
+import { privacyPolicy, profile } from '../data/profile';
+---
+
+<Base title={`${privacyPolicy.title} — ${profile.name}`} description={privacyPolicy.description}>
+  <DocPage label={privacyPolicy.label} title={privacyPolicy.title}>
+    <p class="caption">
+      {privacyPolicy.updatedLabel}{' '}
+      <time datetime={privacyPolicy.updated.iso}>{privacyPolicy.updated.label}</time>
+    </p>
+    <p>{privacyPolicy.intro}</p>
+    {
+      privacyPolicy.sections.map((section) => (
+        <>
+          <h2>{section.heading}</h2>
+          {section.paragraphs.map((paragraph) => (
+            <p>{paragraph}</p>
+          ))}
+        </>
+      ))
+    }
+  </DocPage>
+</Base>
