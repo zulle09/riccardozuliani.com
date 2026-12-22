@@ -108,7 +108,7 @@ docker build -f deploy/Dockerfile -t rz-site .
 deploy/smoke-test.sh rz-site
 ```
 
-**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, tests payments with a stand-in calendar, deletion and a backup, then removes everything. It needs Linux with Docker on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
+**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, tests payments with a stand-in calendar, the Monday summary, deletion, and an encrypted backup with its restore, then removes everything. It needs Linux with Docker and `age` on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
 
 **The editor.** Run `npm install` and `npm run dev` in `deploy/editor`, then open `http://localhost:5173`. In Chrome or Edge, choose **Work with Local Repository** to edit files on your computer.
 
@@ -256,6 +256,7 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 | `crm-beat` | Starts scheduled jobs |
 | `crm-retention` | Deletes expired requests once a day |
 | `crm-payments` | Keeps the list of payments and writes their due dates in the Hostinger calendar. The only container with the calendar token |
+| `crm-summary` | Writes the email you get on Monday morning |
 | `crm-db`, `crm-redis` | Database (PostgreSQL) and queue |
 
 Only `contact-intake` and `crm-frontend` can be reached through Caddy, and neither can reach the database.
@@ -315,7 +316,7 @@ What remains possible even so is listed in the guides: [server](deploy/README.md
 | Unverified requests are deleted after 30 days, unless work on them has started or the sender had already written | `deploy/crm/retention.py`, and `contact-intake` for requests still waiting |
 | Other requests are deleted 24 months after their last change | The same two |
 | IP addresses are not stored | `contact-intake` keeps them in memory only, and Caddy has no access log |
-| Deleted requests stay in backups for at most 90 more days | **You**, by deleting old backups |
+| Deleted requests stay in backups for at most 90 more days | A rule of the Cloudflare bucket, which deletes them after 60 days |
 
 If you change one of these periods, change the notice in `profile.ts` too. The notice is a draft, not legal advice.
 
@@ -331,14 +332,16 @@ What happens by itself on the PC:
 | Ubuntu updates | Automatic, with a restart at 04:30 when needed |
 | Database, Redis and `contact-intake`'s base | Sundays at 05:30 |
 | Deletion of expired requests | Once a day |
+| Encrypted backup of the CRM, sent to Cloudflare | Every night at 3:00 |
+| [Summary by email](deploy/crm/README.md#the-monday-summary): requests, payments, projects, last backup | Mondays at 7:00 |
 
 What is up to you:
 
 | What | When |
 |---|---|
 | [Unlock the CRM](deploy/README.md#everyday-use) | After every restart. If you did not expect it, first check that the PC is still at home |
-| [Back up the CRM](deploy/crm/README.md#daily-use) | Regularly, and before updating BottleCRM |
-| Delete backups older than 90 days | Every month |
+| Read the Monday email. If it does not come, or warns about the backup, look at the [CRM](deploy/crm/README.md#daily-use) | Every week |
+| [Back up the CRM by hand](deploy/crm/README.md#backups) | Before updating BottleCRM |
 | [Update BottleCRM](deploy/crm/README.md#daily-use) | When a new version is out. Check every month |
 | Check that the scheduled workflows are still on, in GitHub's **Actions** | Every month. GitHub stops them after 60 days without activity |
 | [Renew the editor's GitHub token](deploy/editor/README.md#set-it-up) | Every 90 days |
@@ -350,16 +353,17 @@ What is up to you:
 | What | Where the copy is |
 |---|---|
 | Site, articles, configuration | This repository |
-| CRM database and attachments | Only in the [backups you make](deploy/crm/README.md#daily-use). Nothing does it for you |
+| CRM database and attachments | [Encrypted, in Cloudflare R2](deploy/crm/README.md#backups), one a night for the last 60 days |
 | CRM settings | No copy needed: a new installation creates new ones |
 | Passphrase of the encrypted storage | Your password manager. Without it the data is lost |
+| Backup key | Your password manager. Without it no backup can be opened |
 
 | If this happens | Do this |
 |---|---|
 | A bad version of the site is online | [Pin an earlier image](deploy/README.md#going-back) on the PC, or revert the commit on GitHub |
 | The PC is broken or without internet | [Send the domain back to GitHub Pages](deploy/README.md#going-back). The site returns without the form |
 | The PC is stolen | [Make its keys useless](deploy/README.md#if-the-pc-is-stolen), then restore the CRM on a new one |
-| CRM data is lost | [Restore a backup](deploy/crm/README.md#daily-use) |
+| CRM data is lost | [Restore a backup](deploy/crm/README.md#restoring-a-backup) |
 | The editor's token may be stolen | [Revoke it and check the latest commits](deploy/editor/README.md#security) |
 
 ## Settings and secrets
@@ -374,6 +378,8 @@ What is up to you:
 | `BOTTLECRM_VERSION` | CRM's `.env` | No | Version of the CRM |
 | Mailbox app password | `/srv/crm/email-password` on the PC | **Yes** | Lets the CRM send email |
 | Hostinger API token | `/srv/crm/calendar-token` on the PC | **Yes** | Lets the CRM write in the calendar. It opens the whole mailbox |
+| R2 address and token | `/srv/crm/backup.conf` on the PC, written by `setup-backups.sh` | **Yes** | Lets the PC send backups |
+| Backup key | Your password manager only | **Yes** | Opens the backups |
 | Editor's GitHub token | The browser that uses the editor | **Yes** | Lets the editor save articles |
 
 `create-env.sh` generates the CRM's other passwords. `.env` files are ignored by Git: never commit one.
@@ -404,6 +410,7 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | Every request is `[Unverified]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
 | Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
+| The Monday email warns about the backup | `journalctl -u riccardozuliani-crm-backup` says why. Often the R2 token was deleted. [Run the setup again](deploy/crm/README.md#6-turn-on-the-backups) |
 | You cannot sign in to the CRM | The sign-in link comes by email, so check the mailbox password and `crm-worker` |
 | A new article is not online | `draft` is still `true`, or the build failed: look in GitHub's **Actions** |
 | The home PC shows an old version | `WEB_TAG` is still set, or `image.yml` failed |
@@ -426,5 +433,7 @@ The commands for status and logs are in [Everyday use](deploy/README.md#everyday
 | CRM email from `info@` | The email plan has a single mailbox. The CRM gets an app password, which can be revoked on its own |
 | BottleCRM, simplified, instead of a CRM made to measure | Less code of our own to look after |
 | Payment dates in a calendar of their own, without names or amounts | The calendar can be on any device, and the details stay in the CRM |
+| CRM backups encrypted for a key the PC does not have, in Cloudflare R2 | They survive the loss of the PC, and neither a thief nor Cloudflare can read them |
+| No sender or amount in the Monday email | Emails outlive the requests that the CRM deletes |
 | BottleCRM is updated by hand | A new version can change the database, so a backup comes first |
 | Few packages, no UI framework | Less to update and a light page |

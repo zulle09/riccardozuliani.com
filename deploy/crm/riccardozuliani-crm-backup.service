@@ -1,0 +1,10 @@
+[Unit]
+Description=Encrypted backup of the CRM
+Wants=network-online.target
+After=network-online.target docker.service
+# Skipped while the encrypted storage is locked.
+ConditionPathIsMountPoint=/srv/crm
+
+[Service]
+Type=oneshot
+ExecStart=/opt/riccardozuliani/deploy/crm/backup.sh

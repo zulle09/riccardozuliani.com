@@ -19,6 +19,7 @@ empty_storage() {
 finish() {
   status=$?
   if [ "$status" -ne 0 ]; then docker compose ps; docker compose logs --tail 40; fi
+  docker rm --force crm-test-bucket >/dev/null 2>&1 || true
   docker compose down --volumes --timeout 5
   empty_storage
   rm -rf .env "$CRM_DATA" "$backup"
@@ -280,6 +281,45 @@ retention
 if in_database 'Lamarr'; then exit 1; fi
 if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
 
+echo "--- The Monday summary reaches the owner once, without names of senders or amounts"
+inside --header 'Accept: application/json' \
+  --post-data 'name=Grace+Kelly&email=grace%40example.com&company=&topic=job&message=Secret+plan&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
+  http://contact-intake:8080/webhook/contact | grep '"ok":true'
+inside --header 'Accept: application/json' \
+  --post-data 'name=Bot&email=bot%40example.com&company=&topic=other&message=Buy&website=' \
+  http://contact-intake:8080/webhook/contact | grep '"ok":true'
+in_crm '
+from projects.models import Project
+
+project = Project.objects.get(name="Hopper")
+for title, days in [("Deposit", -3), ("Balance", 5), ("Extra", 20)]:
+    invoice = Invoice.objects.create(
+        invoice_title=title, account=project.account, project=project, org=org,
+        custom_fields={"due_on": str(today + timedelta(days=days))},
+    )
+    InvoiceLineItem.objects.create(invoice=invoice, org=org, name=title, quantity=1, unit_price=4321)
+    invoice.save()
+    invoice.due_date = today + timedelta(days=days)
+    invoice.save()
+from django.core.cache import cache
+assert cache.get(f"weekly-summary:{org.pk}"), "the first start did not wait for the next Monday"
+# As if the last one had left two weeks ago.
+cache.set(f"weekly-summary:{org.pk}", timezone.now() - timedelta(days=14), timeout=None)
+'
+summary_log() { docker compose logs crm-summary | grep 'summary: sent' | wc -l; }
+for _ in $(seq 45); do
+  if [ "$(summary_log)" -ge 1 ]; then break; fi
+  sleep 2
+done
+sleep 65 # Long enough for a second one, which must not leave.
+[ "$(summary_log)" -eq 1 ]
+sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: CRM this week/,/^-------/p')"
+for expected in 'CRM this week: 1 new request, 1 late payment' 'To: smoke@example.com' \
+  'Job opportunity, ' '1 unverified' 'Hopper: Deposit, was due' 'Hopper: Balance, due'; do
+  grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
+done
+if grep -E 'Grace|grace@|Secret plan|4321|4,321|Extra' <<<"$sent"; then exit 1; fi
+
 echo "--- A calendar token pasted under the old one is refused and stays out of the log"
 printf '%s\n' "$calendar_token" another-calendar-token > "$CRM_DATA/calendar-token"
 restart_payments
@@ -289,9 +329,50 @@ if docker compose logs crm-payments | grep --extended-regexp '(test|another)-cal
 echo "--- The weekly update leaves everything running"
 ./update.sh
 
+echo "--- An encrypted backup reaches the bucket, and nothing on this PC can open it"
+# versitygw stands in for Cloudflare R2. It checks the signature and the hash of each request.
+docker run --detach --name crm-test-bucket --publish 127.0.0.1:7070:7070 \
+  versity/versitygw:v1.12.0 --access testaccess --secret testsecret --region auto posix /tmp >/dev/null
+bucket=http://127.0.0.1:7070/backups
+in_bucket() { curl --silent --fail --aws-sigv4 aws:amz:auto:s3 --user testaccess:testsecret "$@"; }
+docker exec crm-test-bucket mkdir /tmp/backups # A folder there is a bucket.
+for _ in $(seq 20); do
+  if in_bucket "$bucket?list-type=2" >/dev/null; then ready=1; break; fi
+  sleep 1
+done
+[ "${ready:-}" ]
+summary() { # subject and text of the summary that would leave now
+  docker compose exec -T crm-summary python - <<'PY'
+import sys
+
+sys.path.insert(0, "/")
+from datetime import timedelta
+import summary
+from django.utils import timezone
+
+org = summary.Org.objects.get()
+summary.set_rls_context(org.pk)
+with summary.org_timezone(org):
+    print(*summary.compose(org, timezone.now() - timedelta(days=7)), sep="\n")
+PY
+}
+summary | grep 'No backup has been made yet'
+settings="$bucket"$'\n'testaccess$'\n'testsecret
+if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" | grep --quiet 'every night'; then exit 1; fi
+[ ! -e "$CRM_DATA/backup.conf" ] # A key that was not saved is never used.
+age-keygen --output "$backup/key" 2>/dev/null
+key="$(grep '^AGE' "$backup/key")"
+./setup-backups.sh <<<"$settings"$'\n'"$key"
+if grep --recursive --quiet 'AGE-SECRET-KEY' "$CRM_DATA/backup.conf"; then exit 1; fi
+./backup.sh
+[ ! -e "$CRM_DATA/backup-work" ]
+summary | grep "Last backup: $(TZ=Europe/Rome date +%a)"
+name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age')"
+in_bucket --output "$backup/$name" "$bucket/$name"
+head -c 21 "$backup/$name" | grep --quiet 'age-encryption.org/v1'
+if grep --quiet --text 'Hopper' "$backup/$name"; then exit 1; fi
+
 echo "--- A backup brings everything back on a new installation with new keys"
-docker compose exec -T crm-db pg_dump -U postgres -Fc crm_db >"$backup/crm.dump"
-docker compose exec -T crm-backend tar -cf - -C /app/media . >"$backup/crm-media.tar"
 old_keys="$(grep -E '^(SECRET_KEY|DBPASSWORD)=' .env)"
 docker compose down --volumes --timeout 5
 empty_storage
@@ -299,11 +380,14 @@ empty_storage
 [ "$(grep -E '^(SECRET_KEY|DBPASSWORD)=' .env)" != "$old_keys" ]
 docker compose up --detach --wait
 if in_database 'Hopper'; then exit 1; fi
-docker compose stop && docker compose up --detach --wait crm-db
-docker compose exec -T crm-db pg_restore -U postgres --clean --if-exists --create --exit-on-error \
-  -d postgres <"$backup/crm.dump"
-docker compose up --detach --wait
-docker compose exec -T crm-backend tar -xf - -C /app/media <"$backup/crm-media.tar"
+# With an existing key, the setup must not send this empty installation as the newest backup.
+./setup-backups.sh <<<"$settings"$'\n'"$key"
+[ "$(in_bucket "$bucket?list-type=2" | grep -oE '<Key>' | wc -l)" -eq 1 ]
+if ./restore.sh <<<$'\nAGE-SECRET-KEY-WRONG\nyes'; then exit 1; fi
+if ./restore.sh <<<$'\n'"$key"$'\nno'; then exit 1; fi
+if in_database 'Hopper'; then exit 1; fi
+./restore.sh <<<$'\n'"$key"$'\nyes'
+[ ! -e "$CRM_DATA/backup-work" ]
 [ "$(in_database 'Hopper note' | wc -l)" -eq 3 ]
 [ "$(files Hopper)" -eq 3 ]
 echo "All checks passed."
