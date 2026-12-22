@@ -2,11 +2,16 @@
 import Icon from './Icon.astro';
 import ThemeToggle from './ThemeToggle.astro';
 import { navItems, profile } from '../data/profile';
+
+// Section links are bare hashes on the home page and absolute ("/#about") everywhere else.
+const isHome = Astro.url.pathname === '/';
+const hrefOf = (href: string) => (href.startsWith('#') && !isHome ? `/${href}` : href);
+const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathname.startsWith(href);
 ---
 
 <header class="site-header">
   <div class="container bar">
-    <a class="brand" href="#top" aria-label={`${profile.name}, back to top`}>
+    <a class="brand" href={isHome ? '#top' : '/#top'} aria-label={isHome ? `${profile.name}, back to top` : `${profile.name}, home`}>
       <svg class="brand-mark" viewBox="17 27 67 46" aria-hidden="true" focusable="false">
         <path
           d="M22 68V48Q22 32 38 32H62L40 68H62"
@@ -25,7 +30,7 @@ import { navItems, profile } from '../data/profile';
         {
           navItems.map((item, position) => (
             <li>
-              <a href={item.href} data-nav-link>
+              <a href={hrefOf(item.href)} aria-current={isCurrentPage(item.href) ? 'page' : undefined} data-nav-link>
                 <span class="nav-no" aria-hidden="true">{position + 1}</span>
                 <span>{item.label}</span>
               </a>
@@ -210,18 +215,21 @@ import { navItems, profile } from '../data/profile';
   }
 
   .nav a:hover,
-  .nav a[aria-current='location'] {
+  .nav a[aria-current='location'],
+  .nav a[aria-current='page'] {
     color: var(--text);
   }
 
   .nav a:hover .nav-no,
-  .nav a[aria-current='location'] .nav-no {
+  .nav a[aria-current='location'] .nav-no,
+  .nav a[aria-current='page'] .nav-no {
     color: var(--accent);
   }
 
   @media (min-width: 26rem) {
     .brand-name {
       display: inline;
+      white-space: nowrap;
     }
   }
 
@@ -267,8 +275,23 @@ import { navItems, profile } from '../data/profile';
       transition: transform var(--dur-base) var(--ease-out);
     }
 
-    .nav a[aria-current='location']::after {
+    .nav a[aria-current='location']::after,
+    .nav a[aria-current='page']::after {
       transform: scaleX(1);
+    }
+  }
+
+  /* Eight nav items: tighter spacing until there is room, so the brand name stays on one line. */
+  @media (min-width: 64rem) and (max-width: 79.99rem) {
+    .nav a,
+    .nav li:last-child a {
+      gap: var(--space-1);
+      padding-inline: var(--space-2);
+    }
+
+    .nav a::after {
+      left: var(--space-2);
+      right: var(--space-2);
     }
   }
 </style>
@@ -308,12 +331,14 @@ import { navItems, profile } from '../data/profile';
     if (event.matches) setMenu(false);
   });
 
-  const sections = links
+  // Scrollspy only for in-page section links (not the Blog page link, not other pages).
+  const sectionLinks = links.filter((link) => link.hash !== '' && link.pathname === window.location.pathname);
+  const sections = sectionLinks
     .map((link) => document.querySelector<HTMLElement>(link.hash))
     .filter((section): section is HTMLElement => section !== null);
 
   function setCurrent(id: string | null): void {
-    links.forEach((link) => {
+    sectionLinks.forEach((link) => {
       if (link.hash === `#${id}`) link.setAttribute('aria-current', 'location');
       else link.removeAttribute('aria-current');
     });

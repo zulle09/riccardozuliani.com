@@ -1,2 +1,4 @@
 User-agent: *
 Allow: /
+
+Sitemap: https://riccardozuliani.com/sitemap-index.xml

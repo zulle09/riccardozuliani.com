@@ -9,18 +9,23 @@ import { profile, socials } from '../data/profile';
 interface Props {
   title?: string;
   description?: string;
+  lang?: 'en' | 'it';
+  /** Set for blog posts: switches og:type to "article" and the JSON-LD to a BlogPosting. */
+  article?: { headline: string; published: Date; modified?: Date; tags?: string[] };
 }
 
 const {
   title = `${profile.name} — ${profile.role}`,
   description = profile.description,
+  lang = 'en',
+  article,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const ogImage = new URL('/og-image.png', Astro.site).href;
 const ogImageAlt = `${profile.name}, ${profile.role}`;
 
-const structuredData = {
+const person = {
   '@context': 'https://schema.org',
   '@type': 'Person',
   name: profile.name,
@@ -37,10 +42,26 @@ const structuredData = {
     'LLM agents',
   ],
 };
+
+const structuredData = article
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: article.headline,
+      description,
+      inLanguage: lang,
+      datePublished: article.published.toISOString(),
+      dateModified: (article.modified ?? article.published).toISOString(),
+      keywords: article.tags?.join(', '),
+      mainEntityOfPage: canonical.href,
+      image: ogImage,
+      author: { '@type': 'Person', name: profile.name, url: Astro.site?.href },
+    }
+  : person;
 ---
 
 <!doctype html>
-<html lang="en" class="no-js" data-theme="light">
+<html lang={lang} class="no-js" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -68,7 +89,13 @@ const structuredData = {
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:type" content="website" />
+    <link rel="alternate" type="application/rss+xml" title={`${profile.name} — Blog`} href="/rss.xml" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    {article && <meta property="article:published_time" content={article.published.toISOString()} />}
+    {article?.modified && <meta property="article:modified_time" content={article.modified.toISOString()} />}
+    {article?.tags?.map((tag) => <meta property="article:tag" content={tag} />)}
+    <meta property="og:locale" content={lang === 'it' ? 'it_IT' : 'en_GB'} />
     <meta property="og:site_name" content={profile.name} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -83,7 +110,7 @@ const structuredData = {
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <meta name="twitter:image:alt" content={ogImageAlt} />
-    <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(structuredData).replace(/</g, '\\u003c')} />
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to main content</a>
