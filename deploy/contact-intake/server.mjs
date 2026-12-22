@@ -15,7 +15,7 @@ import { pathToFileURL } from 'node:url';
 export const FORM_PATH = '/webhook/contact';
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TOPICS = { project: 'New project', job: 'Job opportunity', other: 'Other' };
-// The retention job in deploy/crm/retention.py looks for this prefix and for `Verified: yes`.
+// The retention job in deploy/crm/retention.py looks for this prefix.
 const UNVERIFIED_PREFIX = '[Unverified] ';
 
 const MAX_BODY_BYTES = 64 * 1024;
@@ -120,6 +120,7 @@ export function toLead({ fields, verified, id, receivedAt }) {
     description: fields.message,
     // Not lead fields: the CRM adds these to the notes and to the enquiry as "label: value" lines.
     // A repeat enquiry keeps the lead's first title, so the topic has to be here too.
+    // The retention job expects Verified and Received to be the last two lines, in this order.
     Topic: topic,
     Verified: verified ? 'yes' : 'no',
     Received: receivedAt,

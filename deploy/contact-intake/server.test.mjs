@@ -87,6 +87,7 @@ test('a request becomes a lead in the CRM and leaves the outbox', async () => {
   assert.equal(body.title, 'New project');
   assert.equal(body.description, 'Hello\nworld');
   assert.equal(body.Verified, 'yes');
+  assert.deepEqual(Object.keys(body).slice(-2), ['Verified', 'Received']);
   assert.match(body.external_id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(await readdir(outboxDir), []);
 });

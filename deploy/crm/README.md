@@ -68,7 +68,7 @@ The form appears only when the site is built with the *site key*, and only in th
 ## How requests arrive
 
 - Someone who writes again does not create a duplicate: the message is added to their lead.
-- `[Unverified]` in the title means Turnstile did not confirm that the sender is a person: it is often spam. The lead is deleted after 30 days, unless you change its status.
+- `[Unverified]` in the title means Turnstile did not confirm that the sender is a person: it is often spam. The lead is deleted after 30 days, unless you change its status. If the address already has a lead, the message joins it and stays as long as that lead does; its text then ends with `Verified: no`.
 - All other requests are deleted 24 months after their last change.
 - **Don't trust the sender's address.** A request without `[Unverified]` was sent by a person, but nobody checked that the email address is theirs. If someone writes with a client's address, the message is added to that client's lead. Before acting on something like new bank details, ask the client through a contact you already have.
 - If the CRM is off or being updated, requests stay on disk and go out by themselves when it comes back.

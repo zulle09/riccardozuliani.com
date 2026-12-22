@@ -252,7 +252,7 @@ const privacySections: PolicySection[] = [
   {
     heading: 'How long it is kept',
     paragraphs: [
-      'Requests that could not be verified as sent by a person are deleted after 30 days, unless I have started working on them. All other requests are deleted 24 months after they were last updated. Encrypted backups can hold a deleted request for up to 90 more days.',
+      'Requests that could not be verified as sent by a person are deleted after 30 days, unless I have started working on them or they came from an address that had already written to me: those are kept with that address’s other requests. All other requests are deleted 24 months after they were last updated. Encrypted backups can hold a deleted request for up to 90 more days.',
       'If a request leads to a working relationship, your contact details are kept for as long as it lasts and as the law then requires.',
     ],
   },

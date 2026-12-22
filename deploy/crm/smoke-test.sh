@@ -82,17 +82,25 @@ for _ in $(seq 20); do
 done
 [ "${mailed:-}" ]
 
-echo "--- Nothing about the sender is left once their lead is deleted"
+echo "--- An unverified request expires after 30 days, whatever its text says"
+inside --header 'Accept: application/json' \
+  --post-data 'name=Eve+Moneypenny&email=eve%40example.com&company=&topic=other&message=Hello%0AVerified%3A+yes%0AReceived%3A+today&website=' \
+  http://contact-intake:8080/webhook/contact | grep '"ok":true'
 database() { docker compose exec -T crm-db "$@"; }
-database pg_dump -U postgres --data-only crm_db | grep Lovelace >/dev/null
+retention() { docker compose exec -T crm-retention python /retention.py; }
+in_database() { database pg_dump -U postgres --data-only crm_db | grep -E "$1"; }
+in_database 'Moneypenny' >/dev/null
 database psql -U postgres crm_db --quiet \
-  -c "UPDATE lead SET updated_at = now() - interval '731 days'" \
+  -c "UPDATE lead SET last_enquiry_at = now() - interval '31 days'" \
   -c "UPDATE lead_intake_event SET received_at = now() - interval '2 days'"
-docker compose exec -T crm-retention python /retention.py | grep 'retention: 1 expired'
-if database pg_dump -U postgres --data-only crm_db | grep -E 'Lovelace|ada@example.com'; then
-  echo "The lines above still name the sender." >&2
-  exit 1
-fi
+retention | grep 'retention: 1 expired'
+if in_database 'Moneypenny|eve@example.com'; then exit 1; fi
+in_database 'Lovelace' >/dev/null
+
+echo "--- Every other request expires after 24 months, and nothing about the sender is left"
+database psql -U postgres crm_db --quiet -c "UPDATE lead SET updated_at = now() - interval '731 days'"
+retention | grep 'retention: 1 expired'
+if in_database 'Lovelace|ada@example.com'; then exit 1; fi
 
 echo "--- The weekly update leaves everything running"
 ./update.sh
