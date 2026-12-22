@@ -1,0 +1,206 @@
+"""Makes BottleCRM's invoices work as a plain list of payments, with their due dates in a calendar.
+
+Runs all the time in BottleCRM's own image (the `crm-payments` service). Every minute it
+
+- opens the new drafts, so that they count as due and overdue without being sent to anyone;
+- applies the two fields simplify.py adds to them, "Due date" and "Delete this payment";
+- keeps one entry per open payment in the calendar of the info@ mailbox, through Hostinger's Mail
+  API (https://api.mail.hostinger.com), and removes it once the payment is made or cancelled.
+
+The entries name no client and no amount, only the address of the invoice in the CRM.
+"""
+
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import django
+
+django.setup()
+
+from common.models import Org
+from common.org_time import org_timezone
+from common.tasks import set_rls_context
+from django.db import transaction
+from django.utils import timezone
+from invoices.models import Invoice
+
+API = os.environ.get("HOSTINGER_API", "https://api.mail.hostinger.com")
+TOKEN = Path("/run/secrets/calendar-token").read_text().strip()
+STATE = Path("/state/calendar.json")
+CALENDAR = "CRM payments"
+ALERT_HOUR = 9
+LATE_AFTER = timedelta(days=7)
+CLOSED = ["Paid", "Cancelled"]
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would take the token to another address."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+
+
+def call(method, path, body=None):
+    request = urllib.request.Request(
+        f"{API}/api/v1{path}",
+        None if body is None else json.dumps(body).encode(),
+        {
+            "Authorization": f"Bearer {TOKEN}",
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "crm-payments",
+        },
+        method=method,
+    )
+    with opener.open(request, timeout=20) as response:
+        answer = response.read()
+    return json.loads(answer)["data"] if answer else None
+
+
+def open_invoices(org):
+    return Invoice.objects.filter(org=org).exclude(status__in=CLOSED)
+
+
+def update_invoices(org):
+    """Open the drafts, apply the two extra fields. Nothing here emails anyone."""
+    Invoice.objects.filter(org=org, custom_fields__delete=True).delete()
+    today = timezone.localdate()
+    for pk in open_invoices(org).values_list("pk", flat=True):
+        with transaction.atomic():
+            # Read again under a lock: it may have been paid or cancelled meanwhile.
+            invoice = open_invoices(org).select_for_update().filter(pk=pk).first()
+            if invoice is None:
+                continue
+            new = {}
+            if invoice.status == "Draft" and invoice.total_amount > 0:
+                new |= {"status": "Sent", "sent_at": invoice.sent_at or timezone.now()}
+            # BottleCRM would remind clients by email, with a link that Access keeps closed to them.
+            if invoice.client_email or invoice.reminder_enabled or invoice.public_link_enabled:
+                new |= {
+                    "client_email": "",
+                    "reminder_enabled": False,
+                    "public_link_enabled": False,
+                }
+            fields = invoice.custom_fields or {}
+            typed = fields.get("due_on")
+            if not typed and invoice.due_date:
+                new["custom_fields"] = fields | {"due_on": str(invoice.due_date)}
+            elif typed and date.fromisoformat(typed) != invoice.due_date:
+                new |= {"due_date": date.fromisoformat(typed), "payment_terms": "CUSTOM"}
+                if invoice.status == "Overdue" and new["due_date"] >= today:
+                    new["status"] = "Partially_Paid" if invoice.amount_paid else "Sent"
+            if new:
+                for name, value in new.items():
+                    setattr(invoice, name, value)
+                invoice.save(update_fields=[*new, "updated_at"])
+
+
+def wanted_entries(org):
+    """{invoice and kind: [title, day, time zone]} for what the calendar should show."""
+    today = timezone.localdate()
+    entries = {}
+    for invoice in open_invoices(org).filter(amount_due__gt=0, due_date__isnull=False):
+        entries[f"{invoice.pk}/due"] = ["Payment due", str(invoice.due_date), org.timezone]
+        if invoice.due_date < today:
+            day = str(invoice.due_date + LATE_AFTER)
+            entries[f"{invoice.pk}/late"] = ["Payment late", day, org.timezone]
+    return entries
+
+
+def find_calendar():
+    address = os.environ["EMAIL_HOST_USER"]
+    mailbox = next(
+        (box["resourceId"] for box in call("GET", "/me")["mailboxes"] if box["address"] == address),
+        None,
+    )
+    if mailbox is None:
+        raise ValueError("the token has no access to the CRM's mailbox")
+    calendars = f"/mailboxes/{mailbox}/calendars"
+    for calendar in call("GET", f"{calendars}?perPage=200"):
+        if calendar["displayName"] == CALENDAR and not calendar["readOnly"]:
+            return f"{calendars}/{calendar['uuid']}"
+    return f"{calendars}/{call('POST', calendars, {'displayName': CALENDAR})['uuid']}"
+
+
+def add_entry(calendar, key, entry):
+    title, day, zone = entry
+    link = f"{os.environ['FRONTEND_URL']}/invoices/{key.split('/')[0]}"
+    start = datetime.fromisoformat(day).replace(hour=ALERT_HOUR, tzinfo=ZoneInfo(zone))
+    span = {"start": start.isoformat(), "end": (start + timedelta(minutes=15)).isoformat()}
+    # The entry is already there after a lost answer, or when a backup was restored.
+    for event in call("GET", f"{calendar}/events?{urllib.parse.urlencode(span)}"):
+        if event["title"] == title:
+            found = call("GET", f"{calendar}/events/{event['uuid']}")
+            if link in (found["description"] or ""):
+                return found["uuid"]
+    body = span | {
+        "title": title,
+        "allDay": False,
+        "timeZone": zone,
+        "description": link,
+        "reminder": {"value": 0, "unit": "minutes"},
+    }
+    return call("POST", f"{calendar}/events", body)["uuid"]
+
+
+def update_calendar(state, wanted):
+    """Bring the calendar in line. `state` remembers the entries made: {key: [entry, event]}."""
+    made = state.setdefault("entries", {})
+    if {key: entry for key, (entry, _) in made.items()} == wanted:
+        return
+    try:
+        state["calendar"] = state.get("calendar") or find_calendar()
+        for key, (entry, event) in list(made.items()):
+            if wanted.get(key) != entry:
+                try:
+                    call("DELETE", f"{state['calendar']}/events/{event}")
+                except urllib.error.HTTPError as error:
+                    if error.code != 404:  # Already deleted by hand.
+                        raise
+                del made[key]
+        for key, entry in wanted.items():
+            if key not in made:
+                try:
+                    made[key] = [entry, add_entry(state["calendar"], key, entry)]
+                except urllib.error.HTTPError as error:
+                    if error.code == 404:  # The whole calendar was deleted by hand: start again.
+                        state.clear()
+                    raise
+        print(f"calendar: up to date, {len(made)} entries", flush=True)
+    finally:
+        STATE.write_text(json.dumps(state))
+
+
+def main():
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    if not TOKEN:
+        print("calendar: no token, so due dates stay in the CRM only", flush=True)
+    while True:
+        wanted = {}
+        for org in Org.objects.all():
+            set_rls_context(org.id)
+            with org_timezone(org):
+                update_invoices(org)
+                wanted |= wanted_entries(org)
+        pause = 60
+        if TOKEN:
+            try:
+                update_calendar(state, wanted)
+            except Exception as error:
+                # Whatever Hostinger answers, the list of payments keeps working.
+                print(f"calendar: {error!r}, trying again in 10 minutes", flush=True)
+                pause = 600
+        time.sleep(pause)
+
+
+main()

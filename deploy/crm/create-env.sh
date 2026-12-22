@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes .env with freshly generated secrets and the mailbox password in its own file, both on the
-# encrypted storage. The lines left empty are explained in README.md.
+# Writes .env with freshly generated secrets, and the mailbox password and the calendar token in
+# their own files, all on the encrypted storage. The lines left empty are explained in README.md.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -22,6 +22,9 @@ if [ -z "$mail_password" ]; then
     exit 1
 fi
 
+echo "Paste the API token for the calendar, or press Enter to add it later (it stays hidden):"
+IFS= read -rs calendar_token || true
+
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 umask 077
@@ -29,7 +32,8 @@ mkdir -p "$data"/{postgres,redis,media,outbox,schedule}
 # Open to the containers that do not run as root. The folder above keeps everyone else out.
 chmod 777 "$data/schedule"
 printf '%s' "$mail_password" > "$data/email-password"
-chmod 644 "$data/email-password"
+printf '%s' "$calendar_token" > "$data/calendar-token"
+chmod 644 "$data/email-password" "$data/calendar-token"
 
 cat > "$data/.env" <<EOF
 APP_DOMAIN=crm.riccardozuliani.com

@@ -144,6 +144,25 @@ services:
       crm-backend:
         condition: service_healthy
 
+  # Turns invoices into a list of payments and writes their due dates in the info@ calendar.
+  # Hostinger has no access limited to the calendar: the token opens the whole mailbox, so only
+  # this container, which answers no requests, gets it. The calendar shows no client or amount.
+  crm-payments:
+    <<: *backend
+    environment:
+      <<: *backend-environment
+      DJANGO_SETTINGS_MODULE: crm.settings
+      PYTHONPATH: /app
+    command: ["python", "/payments.py"]
+    secrets: [calendar-token]
+    volumes:
+      - schedule:/state
+      - ./payments.py:/payments.py:ro
+      - ./simplify.py:/simplify.py:ro
+    depends_on:
+      crm-backend:
+        condition: service_healthy
+
   crm-db:
     image: postgres:16-alpine
     # Errors without the rows and statements they are about.
@@ -183,6 +202,8 @@ networks:
 secrets:
   email-password:
     file: ${CRM_DATA:-/srv/crm}/email-password
+  calendar-token:
+    file: ${CRM_DATA:-/srv/crm}/calendar-token
 
 # While the storage is locked these folders do not exist, so nothing starts on an empty database.
 volumes:
