@@ -110,6 +110,41 @@ database psql -U postgres crm_db --quiet -c "UPDATE lead SET updated_at = now() 
 retention | grep 'retention: 1 expired'
 if in_database 'Lovelace|ada@example.com'; then exit 1; fi
 
+echo "--- Nothing is left of a client deleted by hand, and other clients keep everything"
+docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
+import django
+
+django.setup()
+from accounts.models import Account
+from common.models import Comment, Org
+from common.tasks import set_rls_context
+from contacts.models import Contact
+from django.contrib.contenttypes.models import ContentType
+from projects.models import Project
+
+org = Org.objects.get(name="Smoke test")
+set_rls_context(org.id)
+for name in ("Babbage", "Hopper"):
+    account = Account.objects.create(name=name, org=org)
+    contact = Contact.objects.create(first_name=name, last_name=name, account=account, org=org)
+    project = Project.objects.create(name=name, account=account, org=org)
+    records = [project, contact, account]
+    for record in records:
+        Comment.objects.create(
+            content_type=ContentType.objects.get_for_model(record),
+            object_id=record.pk,
+            comment=f"{name} note",
+            org=org,
+        )
+    if name == "Babbage":
+        for record in records:
+            record.delete()
+PY
+in_database 'Babbage note' >/dev/null
+retention
+if in_database 'Babbage'; then exit 1; fi
+[ "$(in_database 'Hopper note' | wc -l)" -eq 3 ]
+
 echo "--- The weekly update leaves everything running"
 ./update.sh
 echo "All checks passed."
