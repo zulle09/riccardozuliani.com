@@ -7,10 +7,10 @@
 You need the home server running and the domain on Cloudflare (steps 1 to 4 of [the server guide](../README.md)). The order matters: Access has to be in place before the address exists.
 
 1. **Protect `main`.** In [the repository's rulesets](https://github.com/zulle09/riccardozuliani.com/settings/rules), choose **New ruleset → New branch ruleset**. Name it `main`, set **Enforcement status** to **Active**, and add **Include default branch** as the target. Keep the two rules already selected, **Restrict deletions** and **Block force pushes**, leave the bypass list empty, and create it. Every change then stays in the history and can be undone.
-2. **Cloudflare Access.** In **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**, add the public hostname `redazione.riccardozuliani.com` and an **Allow** policy with only your email address.
+2. **Cloudflare Access.** In **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**, add the public hostname `redazione.riccardozuliani.com` and an **Allow** policy with only the email address of your Cloudflare account. New Zero Trust organizations [sign you in with the Cloudflare account itself](https://developers.cloudflare.com/changelog/post/2026-06-18-cloudflare-idp-default/); older ones send a code to that address.
 3. **Tunnel.** Add the route `redazione.riccardozuliani.com` to `http://caddy:80`. In its additional settings, turn on **Protect with Access** and choose the application from step 2.
 4. **GitHub token.** Open [this form, already filled in](https://github.com/settings/personal-access-tokens/new?name=Redazione+riccardozuliani.com&target_name=zulle09&expires_in=90&contents=write). Under **Repository access** choose **Only select repositories**, then only `riccardozuliani.com`. The only permission to give is **Contents: Read and write**.
-5. **Sign in.** Open `https://redazione.riccardozuliani.com`, enter with your email address, choose **Sign In Using Access Token** and paste the token. The browser remembers it.
+5. **Sign in.** Open `https://redazione.riccardozuliani.com`, sign in through Cloudflare, choose **Sign In Using Access Token** and paste the token. The browser remembers it.
 
 The token expires after 90 days. Create another one the same way.
 
@@ -34,13 +34,14 @@ The buttons follow your browser's language, so their names can differ from the o
 
 What remains:
 
-- **Whoever has the token can change any other file in the repository**, the site and `deploy/` included, and those changes go online by themselves. Access does not stop this, because the token works directly on GitHub. Use the editor only on your own computer, with few browser extensions, and sign out from the account menu when you stop using it.
+- **Whoever has the token can change any other file in the repository**, the site and `deploy/` included. Changes to the site go online by themselves. Access does not stop this, because the token works directly on GitHub. Use the editor only on your own computer, with few browser extensions, and sign out from the account menu when you stop using it.
+- **Those changes can also reach the home PC itself**, but only when you run `git pull` and `install.sh` there, because `install.sh` runs as root. Before you do, read what changed in `deploy/` and stop if you don't recognise something. The commands are in [Everyday use](../README.md#everyday-use).
 - **Whoever controls your Cloudflare account or the home PC** could serve a modified editor and read the token. Two-factor authentication on Cloudflare and GitHub is the defence.
 
 If you think the token is out:
 
 1. Revoke it in [Personal access tokens](https://github.com/settings/personal-access-tokens).
-2. Look at the latest [commits on `main`](https://github.com/zulle09/riccardozuliani.com/commits/main) and revert the ones you don't recognise.
+2. Look at the latest [commits on `main`](https://github.com/zulle09/riccardozuliani.com/commits/main) and revert the ones you don't recognise. Until that is done, don't run `git pull` or `install.sh` on the home PC.
 
 ## Update the editor
 
