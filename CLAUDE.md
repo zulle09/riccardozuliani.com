@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Riccardo Zuliani's personal portfolio: a one-page static Astro 7 site (no UI framework, zero framework JS) served by GitHub Pages on the custom domain `https://riccardozuliani.com` (`zulle09.github.io` redirects there). Node >= 22.12.
+Riccardo Zuliani's personal portfolio: a static Astro 7 site (no UI framework, zero framework JS), one main page plus a blog under `/blog/`, served by GitHub Pages on the custom domain `https://riccardozuliani.com` (`zulle09.github.io` redirects there). Node >= 22.12.
 
 ## Commands
 
@@ -12,10 +12,11 @@ Riccardo Zuliani's personal portfolio: a one-page static Astro 7 site (no UI fra
 npm run dev      # dev server on :4321
 npm run build    # static build into dist/
 npm run preview  # serve the built dist/
+npm test         # build, then node:test assertions on dist/ HTML (tests/)
 ```
 
-- There is no lint, typecheck or test script. `npm run build` is the only automated check; it does not typecheck `.astro` frontmatter.
-- Dependencies are deliberately minimal: `astro` plus two `@fontsource-variable/*` font packages. No Tailwind, GSAP or icon packages; icons are inline SVG and motion is CSS plus one IntersectionObserver. Flag before adding anything.
+- There is no lint or typecheck script. `npm test` builds and then runs `tests/build-output.test.mjs` with the built-in `node:test` (no test dependency); it checks the built HTML with regexes, so attribute order in markup matters to those tests. The build does not typecheck `.astro` frontmatter.
+- Dependencies are deliberately minimal: `astro`, `@astrojs/rss`, `@astrojs/sitemap` and two `@fontsource-variable/*` font packages. No Tailwind, GSAP or icon packages; icons are inline SVG and motion is CSS plus one IntersectionObserver. Flag before adding anything.
 - `.claude/launch.json` (config `portfolio-dev`, port 4321) is only the desktop app's preview launcher. It is untracked.
 
 ## Content: one source, mirrored from the CV
@@ -62,7 +63,17 @@ Since 2026-12-05 the page is styled as an engineering datasheet: a light "paper"
 - The `gh` CLI on this machine is logged in as a different account (`theitalianelixirdev`) than the repo owner (`zulle09`); confirm before any `gh` write.
 - `public/og-image.png` (1200x630) is a static link-preview image referenced by the `og:image`/`twitter:image` tags in `Base.astro`. There is no generator script. It was last redrawn on 2026-12-05 for the datasheet design and the new role: light `--bg` paper, green top stripe, name in Archivo 800 expanded, role in Archivo 300, and a simplified pinout (pin names only, Logo 09 mark alone inside the chip) on the right, with no part number or docline. It was drawn with `fillText` (set `ctx.fontStretch` to `'expanded'`/`'condensed'` after `ctx.font`) on a 1200x630 canvas in the dev-server page (so the self-hosted variable fonts are loaded), POSTed as a data URL to a one-shot Python receiver on 127.0.0.1, and palette-compressed with the `sharp` that Astro bundles (`png({ palette: true, compressionLevel: 9, effort: 10 })`). Converting text to paths with Astro's `fontkitten` does not work, as it cannot instance the variable woff2 fonts at other weights. Redo it by hand if the name, role or accent colour changes; social platforms cache previews, so a changed image may take a while to show.
 - `public/email/banner.png` (720x180) is not used by the site: it is the email-signature banner linked externally at `https://riccardozuliani.com/email/banner.png`, copied unchanged from `~/Desktop/Logo 09 Linea/Banner e firma/firma-email-720x180.png`. Keep the path stable.
-- Not implemented: sitemap, contact form.
+- Not implemented: contact form.
+- `@astrojs/sitemap` writes `sitemap-index.xml` (linked from `robots.txt` and `Base.astro`).
+
+## Blog
+
+- Posts are Markdown files in `src/content/blog/` (collection in `src/content.config.ts`, helpers and CTA strings in `src/data/blog.ts`). The file name is the slug (`/blog/<file-name>/`). Files starting with `_` are ignored; `_template.md` documents the frontmatter (`title`, `description` ≤ 200 chars, `pubDate`, optional `updatedDate`, `lang` `en`/`it` (default `en`), `tags`, `draft`, optional `linkedinUrl`).
+- `draft: true` posts render only in `npm run dev` (marked "Draft" in the list); builds skip them.
+- Every post ends with `PostCta.astro` (mailto with the post title as subject, plus `/#contact`), in the post's language. Don't add a CTA by hand in the Markdown.
+- `/blog/` index is the "Application notes" sheet; `/rss.xml` comes from `src/pages/rss.xml.ts` (`@astrojs/rss`). Posts get `og:type=article`, `article:*` meta, `<html lang>` from the post and a `BlogPosting` JSON-LD via the `article`/`lang` props of `Base.astro`. They reuse the site-wide `og-image.png`.
+- Code blocks are highlighted by Shiki with two palettes (`shikiConfig.themes` in `astro.config.mjs`, `defaultColor: false`), emitted as `--shiki-light`/`--shiki-dark`; the `.prose` styles in `blog/[...slug].astro` pick one from `data-theme` and use `--surface` as the background. Wide code blocks and tables scroll inside the column.
+- `navItems` ends with `{ label: 'Blog', href: '/blog/' }`. Header section links are bare hashes on `/` and `/#id` elsewhere; the scrollspy only watches same-page hash links. Between 64rem and 80rem the nav uses tighter padding so eight items fit with the brand name on one line.
 
 ## Gotchas
 

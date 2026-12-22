@@ -129,6 +129,7 @@ export const navItems: NavItem[] = [
   { label: 'Skills', href: '#skills' },
   { label: 'Partners', href: '#partners' },
   { label: 'Contact', href: '#contact' },
+  { label: 'Blog', href: '/blog/' },
 ];
 
 export function sectionNumber(id: string): number {

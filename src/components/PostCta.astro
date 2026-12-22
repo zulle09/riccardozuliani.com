@@ -1,0 +1,72 @@
+---
+import Icon from './Icon.astro';
+import { ctaCopy } from '../data/blog';
+import { profile } from '../data/profile';
+
+interface Props {
+  lang: 'it' | 'en';
+  postTitle: string;
+}
+
+const { lang, postTitle } = Astro.props;
+const copy = ctaCopy[lang];
+const mailto = `mailto:${profile.email}?subject=${encodeURIComponent(`${copy.subject}: ${postTitle}`)}`;
+---
+
+<aside class="cta" aria-labelledby="cta-title">
+  <p class="label">{copy.label}</p>
+  <h2 id="cta-title">{copy.title}</h2>
+  <p class="text">{copy.text}</p>
+  <div class="actions">
+    <a class="btn btn-primary" href={mailto}>
+      <Icon name="mail" size={18} />
+      <span>{copy.mail}</span>
+    </a>
+    <a class="btn btn-secondary" href="/#contact">{copy.contact}</a>
+  </div>
+  <p class="email">{profile.email}</p>
+</aside>
+
+<style>
+  .cta {
+    display: grid;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    border: 2px solid var(--border-strong);
+    border-top: calc(var(--stripe-h) * 2) solid var(--brand);
+    background: var(--surface);
+  }
+
+  h2 {
+    font-size: var(--text-lg);
+    font-weight: 800;
+    font-stretch: var(--stretch-heading);
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .text {
+    max-width: 38rem;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .email {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
+  @media (min-width: 48rem) {
+    .cta {
+      padding: var(--space-8);
+    }
+  }
+</style>

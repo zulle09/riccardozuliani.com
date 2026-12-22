@@ -1,0 +1,268 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import PostCta from '../../components/PostCta.astro';
+import { ctaCopy, formatDate, getPosts, type Post } from '../../data/blog';
+import { profile } from '../../data/profile';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { data } = post;
+const copy = ctaCopy[data.lang];
+const { Content } = await render(post);
+const words = (post.body ?? '').split(/\s+/).filter(Boolean).length;
+const minutes = Math.max(1, Math.round(words / 220));
+---
+
+<Base
+  title={`${data.title} — ${profile.name}`}
+  description={data.description}
+  lang={data.lang}
+  article={{ headline: data.title, published: data.pubDate, modified: data.updatedDate, tags: data.tags }}
+>
+  <article class="container post">
+    <header class="head">
+      <a class="label back" href="/blog/">← {copy.back}</a>
+      <h1>{data.title}</h1>
+      <p class="desc">{data.description}</p>
+      <dl class="meta">
+        <div>
+          <dt class="label">{copy.published}</dt>
+          <dd><time datetime={data.pubDate.toISOString()}>{formatDate(data.pubDate, data.lang)}</time></dd>
+        </div>
+        {
+          data.updatedDate && (
+            <div>
+              <dt class="label">{copy.updated}</dt>
+              <dd>
+                <time datetime={data.updatedDate.toISOString()}>{formatDate(data.updatedDate, data.lang)}</time>
+              </dd>
+            </div>
+          )
+        }
+        <div>
+          <dt class="label">{data.lang === 'it' ? 'Lettura' : 'Reading time'}</dt>
+          <dd>{minutes} min</dd>
+        </div>
+        <div>
+          <dt class="label">{data.lang === 'it' ? 'Autore' : 'Author'}</dt>
+          <dd>{profile.name}</dd>
+        </div>
+      </dl>
+      {
+        data.tags.length > 0 && (
+          <ul class="tags">
+            {data.tags.map((tag) => (
+              <li class="tag">{tag}</li>
+            ))}
+          </ul>
+        )
+      }
+    </header>
+
+    <div class="prose">
+      <Content />
+    </div>
+
+    {
+      data.linkedinUrl && (
+        <p class="linkedin">
+          <a class="text-link" href={data.linkedinUrl} target="_blank" rel="noopener noreferrer">
+            {copy.linkedin} ↗
+          </a>
+        </p>
+      )
+    }
+
+    <PostCta lang={data.lang} postTitle={data.title} />
+  </article>
+</Base>
+
+<style>
+  .post {
+    display: grid;
+    /* Without minmax(0, …) a wide code block or table stretches the page on phones. */
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-8);
+    max-width: calc(46rem + var(--gutter) * 2);
+    padding-block: clamp(2.5rem, 1.5rem + 4vw, 5rem);
+  }
+
+  .head {
+    display: grid;
+    gap: var(--space-4);
+    padding-bottom: var(--space-6);
+    border-bottom: 2px solid var(--border-strong);
+  }
+
+  .back {
+    justify-self: start;
+  }
+
+  .back:hover {
+    color: var(--accent);
+  }
+
+  h1 {
+    font-size: clamp(2rem, 1.2rem + 3.2vw, 3.25rem);
+    font-weight: 800;
+    font-stretch: var(--stretch-heading);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    text-wrap: balance;
+  }
+
+  .desc {
+    font-size: var(--text-md);
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-8);
+    border-top: 1px solid var(--border);
+    padding-top: var(--space-4);
+  }
+
+  .meta dd {
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+  }
+
+  .linkedin {
+    font-weight: 600;
+  }
+
+  /* Markdown body: rendered HTML, so styles target global elements inside .prose. */
+  .prose {
+    font-size: var(--text-md);
+    line-height: 1.7;
+  }
+
+  .prose :global(> * + *) {
+    margin-top: 1.1em;
+  }
+
+  .prose :global(h2) {
+    margin-top: 2em;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border-strong);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    font-stretch: var(--stretch-heading);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+
+  .prose :global(h3) {
+    margin-top: 1.6em;
+    font-size: var(--text-md);
+    font-weight: 700;
+  }
+
+  .prose :global(a) {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
+
+  .prose :global(a:hover) {
+    color: var(--accent-strong);
+  }
+
+  .prose :global(ul),
+  .prose :global(ol) {
+    padding-left: 1.4em;
+  }
+
+  .prose :global(ul) {
+    list-style: square;
+  }
+
+  .prose :global(ol) {
+    list-style: decimal;
+  }
+
+  .prose :global(li + li) {
+    margin-top: 0.4em;
+  }
+
+  .prose :global(li::marker) {
+    color: var(--accent);
+  }
+
+  .prose :global(blockquote) {
+    margin-inline: 0;
+    padding-left: var(--space-4);
+    border-left: 3px solid var(--brand);
+    color: var(--text-muted);
+  }
+
+  .prose :global(code) {
+    font-family: var(--font-mono);
+    font-size: 0.88em;
+  }
+
+  .prose :global(:not(pre) > code) {
+    padding: 0.1em 0.35em;
+    background: var(--surface-raised);
+  }
+
+  .prose :global(pre) {
+    padding: var(--space-4);
+    overflow-x: auto;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    font-size: var(--text-sm);
+    line-height: 1.55;
+  }
+
+  .prose :global(.astro-code),
+  .prose :global(.astro-code span) {
+    color: var(--shiki-light);
+  }
+
+  :global([data-theme='dark']) .prose :global(.astro-code),
+  :global([data-theme='dark']) .prose :global(.astro-code span) {
+    color: var(--shiki-dark);
+  }
+
+  .prose :global(img) {
+    height: auto;
+    border: 1px solid var(--border);
+  }
+
+  .prose :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+
+  .prose :global(th),
+  .prose :global(td) {
+    padding: var(--space-2);
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+
+  .prose :global(th) {
+    border-bottom: 2px solid var(--border-strong);
+  }
+
+  .prose :global(hr) {
+    border: 0;
+    border-top: 1px solid var(--border-strong);
+  }
+</style>

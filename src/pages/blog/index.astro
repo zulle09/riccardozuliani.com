@@ -1,0 +1,162 @@
+---
+import Base from '../../layouts/Base.astro';
+import { formatDate, getPosts } from '../../data/blog';
+import { profile } from '../../data/profile';
+
+const posts = await getPosts();
+---
+
+<Base
+  title={`Blog — ${profile.name}`}
+  description="Notes on AI, LLM agents and software: practical cases and project notes by Riccardo Zuliani."
+>
+  <section class="sheet">
+    <div class="container grid">
+      <header class="head">
+        <p class="label">Application notes</p>
+        <h1>Blog</h1>
+        <p class="lede">
+          Practical notes on AI, LLM agents and software: what I tried, what works, and how to bring it into a company.
+        </p>
+        <a class="text-link rss" href="/rss.xml">RSS</a>
+      </header>
+
+      <div class="body">
+        {
+          posts.length === 0 ? (
+            <p class="empty">First articles coming soon.</p>
+          ) : (
+            <ol class="rows">
+              {posts.map((post) => (
+                <li>
+                  <a class="row" href={`/blog/${post.id}/`} lang={post.data.lang}>
+                    <time class="date" datetime={post.data.pubDate.toISOString()}>
+                      {formatDate(post.data.pubDate, post.data.lang)}
+                    </time>
+                    <span class="title">
+                      {post.data.title}
+                      {post.data.draft && <span class="tag">Draft</span>}
+                    </span>
+                    <span class="desc">{post.data.description}</span>
+                    {post.data.tags.length > 0 && (
+                      <span class="tags">
+                        {post.data.tags.map((tag) => (
+                          <span class="tag">{tag}</span>
+                        ))}
+                      </span>
+                    )}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          )
+        }
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .sheet {
+    padding-block: clamp(3rem, 2rem + 4vw, 6rem);
+  }
+
+  .grid {
+    display: grid;
+    gap: var(--space-8);
+  }
+
+  .head {
+    display: grid;
+    align-content: start;
+    gap: var(--space-3);
+  }
+
+  h1 {
+    font-size: var(--text-display);
+    font-weight: 800;
+    font-stretch: var(--stretch-display);
+    line-height: 0.95;
+    letter-spacing: -0.035em;
+  }
+
+  .lede {
+    max-width: 30rem;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .rss {
+    justify-self: start;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .body {
+    min-width: 0;
+  }
+
+  .empty {
+    padding-block: var(--space-6);
+    border-block: 2px solid var(--border-strong);
+    color: var(--text-muted);
+  }
+
+  .rows {
+    border-top: 2px solid var(--border-strong);
+    border-bottom: 2px solid var(--border-strong);
+  }
+
+  .rows li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .row {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-6) var(--space-2);
+    transition: background-color var(--dur-fast) ease;
+  }
+
+  .row:hover {
+    background: var(--accent-soft);
+  }
+
+  .row:hover .title {
+    color: var(--accent-strong);
+  }
+
+  .date {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+  }
+
+  .title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-3);
+    font-size: var(--text-lg);
+    font-weight: 700;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+
+  .desc {
+    max-width: 44rem;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  @media (min-width: 64rem) {
+    .grid {
+      grid-template-columns: var(--margin-col) minmax(0, 1fr);
+      column-gap: var(--space-12);
+    }
+
+    h1 {
+      font-size: 3.5rem;
+    }
+  }
+</style>
