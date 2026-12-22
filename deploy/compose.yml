@@ -1,0 +1,41 @@
+# Home server: Cloudflare Tunnel -> Caddy (site and routes). See README.md.
+name: riccardozuliani
+
+services:
+  caddy:
+    image: ghcr.io/zulle09/riccardozuliani.com:${WEB_TAG:-latest}
+    restart: unless-stopped
+    ports:
+      # Reachable from this machine only; visitors come through the tunnel.
+      - "127.0.0.1:8080:80"
+    networks: [edge]
+    user: "65534:65534"
+    read_only: true
+    tmpfs: ["/data:uid=65534", "/config:uid=65534"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    env_file: .env # TUNNEL_TOKEN
+    environment:
+      TUNNEL_METRICS: 127.0.0.1:20241
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+    depends_on: [caddy]
+    networks: [edge]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  # Other apps (the CRM) live in their own Compose project and join this network
+  # as `external: true`, so Caddy can reach them by container name.
+  edge:
+    name: edge

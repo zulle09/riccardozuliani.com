@@ -1,0 +1,82 @@
+# Only entry point of the home server. Cloudflare terminates HTTPS and the
+# tunnel (cloudflared) forwards plain HTTP to this container, so Caddy does not
+# manage certificates here.
+{
+	auto_https off
+	admin off
+	servers {
+		# Only containers on the `edge` network can reach Caddy; cloudflared
+		# carries the visitor's address in Cf-Connecting-Ip.
+		trusted_proxies static private_ranges
+		client_ip_headers Cf-Connecting-Ip
+	}
+}
+
+# Usage: import app_proxy container:port
+# Forwarded headers are set here, never passed on from the visitor.
+(app_proxy) {
+	reverse_proxy {args[0]} {
+		header_up X-Forwarded-For {client_ip}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+# `preview` is for checking the server before the main domain moves to it;
+# `localhost` is for the health check and local tests.
+http://riccardozuliani.com, http://preview.riccardozuliani.com, http://localhost {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Content-Security-Policy "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+		Permissions-Policy "camera=(), geolocation=(), microphone=(), payment=(), usb=()"
+		-Server
+	}
+
+	# Apps served under a path of the main domain, one `handle` block per file.
+	import paths/*.caddy
+
+	handle {
+		root * /srv
+
+		# Hashed file names never change content; the rest keeps GitHub Pages'
+		# ten minutes. Missing files get neither.
+		@hashed {
+			path /_astro/*
+			file
+		}
+		@other {
+			not path /_astro/*
+			file {path} {path}/index.html
+		}
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		header @other Cache-Control "public, max-age=600"
+
+		file_server
+	}
+
+	handle_errors {
+		root * /srv
+		@page file /404.html
+		handle @page {
+			rewrite * /404.html
+			file_server
+		}
+		handle {
+			respond "{err.status_code} {err.status_text}"
+		}
+	}
+}
+
+http://www.riccardozuliani.com {
+	redir https://riccardozuliani.com{uri} permanent
+}
+
+# Apps on their own subdomain, one site block per file.
+import hosts/*.caddy
+
+# Any other host name.
+http:// {
+	respond 404
+}
