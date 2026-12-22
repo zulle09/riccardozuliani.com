@@ -447,12 +447,18 @@ if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" >/dev/null; then exit 1
 [ ! -e "$CRM_DATA/backup.conf" ] # A key that was not saved is never used.
 age-keygen --output "$backup/key" 2>/dev/null
 key="$(grep '^AGE' "$backup/key")"
-./setup-backups.sh <<<"$settings"$'\n'"$key"
+./setup-backups.sh <<<"$settings"$'\n'"$key" | tee "$backup/setup.log"
+grep --quiet 'the 30-day lock rule is missing' "$backup/setup.log" # The stand-in has no such rule.
 if grep --recursive --quiet 'AGE-SECRET-KEY' "$CRM_DATA/backup.conf"; then exit 1; fi
 ./backup.sh
 [ ! -e "$CRM_DATA/backup-work" ]
 summary | grep "Last backup: $(TZ=Europe/Rome date +%a)"
-name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age')"
+old="crm-$(date --utc --date '80 days ago' +%F)T030000Z.tar.age"
+in_bucket --request PUT --data-binary old "$bucket/$old"
+./backup.sh
+summary | grep 'The bucket still holds a backup from'
+in_bucket --request DELETE "$bucket/$old"
+name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age' | tail -n 1)"
 in_bucket --output "$backup/$name" "$bucket/$name"
 head -c 21 "$backup/$name" | grep --quiet 'age-encryption.org/v1'
 if grep --quiet --text 'Hopper' "$backup/$name"; then exit 1; fi
@@ -467,7 +473,7 @@ docker compose up --detach --wait
 if in_database 'Hopper'; then exit 1; fi
 # With an existing key, the setup must not send this empty installation as the newest backup.
 ./setup-backups.sh <<<"$settings"$'\n'"$key"
-[ "$(in_bucket "$bucket?list-type=2" | grep -oE '<Key>' | wc -l)" -eq 1 ]
+[ "$(in_bucket "$bucket?list-type=2" | grep -oE '<Key>crm-' | wc -l)" -eq 2 ]
 if ./restore.sh <<<$'\nAGE-SECRET-KEY-WRONG\nyes'; then exit 1; fi
 if ./restore.sh <<<$'\n'"$key"$'\nno'; then exit 1; fi
 if in_database 'Hopper'; then exit 1; fi

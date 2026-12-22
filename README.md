@@ -316,7 +316,7 @@ What remains possible even so is listed in the guides: [server](deploy/README.md
 | Unverified requests are deleted after 30 days, unless work on them has started or the sender had already written | `deploy/crm/retention.py`, and `contact-intake` for requests still waiting |
 | Other requests are deleted 24 months after their last change | The same two |
 | IP addresses are not stored | `contact-intake` keeps them in memory only, and Caddy has no access log |
-| Deleted requests stay in backups for at most 90 more days | A rule of the Cloudflare bucket, which deletes them after 60 days |
+| Deleted requests stay in backups for at most 90 more days | A rule of the Cloudflare bucket, which deletes them after 60 days. The Monday email warns if one is older than 70 |
 
 If you change one of these periods, change the notice in `profile.ts` too. The notice is a draft, not legal advice.
 
@@ -410,7 +410,7 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | Every request is `[Unverified]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
 | Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
-| The Monday email warns about the backup | `journalctl -u riccardozuliani-crm-backup` says why. Often the R2 token was deleted. [Run the setup again](deploy/crm/README.md#6-turn-on-the-backups) |
+| The Monday email warns about the backup | `journalctl -u riccardozuliani-crm-backup` says why. If the R2 token was deleted, [run the setup again](deploy/crm/README.md#6-turn-on-the-backups) |
 | You cannot sign in to the CRM | Only `info@` can, and other addresses get no email. The sign-in link comes by email, so check the mailbox password and `crm-worker` |
 | A new article is not online | `draft` is still `true`, or the build failed: look in GitHub's **Actions** |
 | The home PC shows an old version | `WEB_TAG` is still set, or `image.yml` failed |

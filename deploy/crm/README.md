@@ -101,7 +101,7 @@ Until you do this, the data exists only on the PC. In the Cloudflare dashboard, 
    sudo ./setup-backups.sh
    ```
 
-   It asks for the bucket's address (**S3 API** in its settings, like `https://….eu.r2.cloudflarestorage.com/crm-backups`) and the two keys. Then it shows your **backup key**. Save it in your password manager: **without it no backup can be opened**, and the PC does not keep it.
+   It asks for the bucket's address (**S3 API** in its settings, like `https://….eu.r2.cloudflarestorage.com/crm-backups`) and the two keys, and warns you if the lock rule is missing. Then it shows your **backup key**. Save it in your password manager: **without it no backup can be opened**, and the PC does not keep it.
 
 The script makes the first backup right away. Check that you see it in the bucket.
 
@@ -153,7 +153,7 @@ Every Monday at 7:00 you get an email with:
 - the requests that arrived since the last summary, with their topic and day;
 - the payments that are late, and those due within 7 days;
 - the active projects;
-- when the last backup was made, or a warning in the subject if the nightly backup is not working.
+- when the last backup was made. The subject warns you if the nightly backup is not working, or if Cloudflare stops deleting the old ones.
 
 Each line links to its page in the CRM. If the CRM is locked on Monday morning, the email leaves soon after you unlock it. The first one comes on the first Monday after the installation.
 
@@ -189,6 +189,11 @@ sudo ./restore.sh
 It lists the backups, asks which one you want and for your backup key, opens the backup, and only then asks you to confirm. If you downloaded a backup from Cloudflare yourself, add its path to the command.
 
 **On a new PC**, first do [step 2](#2-start-the-crm) of the installation, with the latest `BOTTLECRM_VERSION` in `.env`. Then run `sudo ./setup-backups.sh` with a new R2 token and paste the backup key you already have. It connects the bucket without sending the empty CRM there. Then restore.
+
+**After a break-in or a theft**, don't trust the newest backup. The key proves that a backup can be opened, not who made it: someone who had the PC's settings could have sent one of their own. Do this before you restore:
+
+1. In Cloudflare, delete the PC's R2 token, so that nothing more can be sent.
+2. In the bucket, look at when each backup was **uploaded**, not at the date in its name. Choose one from before the break-in, and paste its name when `restore.sh` asks.
 
 Afterwards:
 

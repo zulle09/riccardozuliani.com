@@ -4,7 +4,8 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
-data="${CRM_DATA:-/srv/crm}" # CRM_DATA is only for smoke-test.sh.
+. ./backup-lib.sh
+
 if [ ! -e "$data/.env" ]; then
   echo "The CRM's storage is not open or not set up. See README.md." >&2
   exit 1
@@ -14,8 +15,11 @@ command -v age >/dev/null || apt-get install --yes --quiet age >/dev/null
 echo "Paste the bucket's S3 API address, from its Settings page in Cloudflare:"
 read -r url
 url="${url%/}"
-if [[ ! "$url" =~ ^https://[a-z0-9.-]+/[a-z0-9-]+$ ]] && [ -z "${CRM_DATA:-}" ]; then
-  echo "It should look like https://ACCOUNT.eu.r2.cloudflarestorage.com/BUCKET" >&2
+# The privacy notice says that backups stay in the European Union: only buckets made with the EU
+# jurisdiction have ".eu." in their address.
+if [[ ! "$url" =~ ^https://[0-9a-f]+\.eu\.r2\.cloudflarestorage\.com/[a-z0-9-]+$ ]] && [ -z "${CRM_DATA:-}" ]; then
+  echo "It should look like https://ACCOUNT.eu.r2.cloudflarestorage.com/BUCKET. Without .eu. the bucket" >&2
+  echo "is not kept in the EU: delete it and make a new one, with Specify jurisdiction set to EU." >&2
   exit 1
 fi
 echo "Paste the token's Access Key ID:"
@@ -25,6 +29,21 @@ read -rs secret_key
 if [[ ! "$access_key" =~ ^[A-Za-z0-9]+$ || ! "$secret_key" =~ ^[A-Za-z0-9]+$ ]]; then
   echo "The two keys hold only letters and numbers. Copy them again." >&2
   exit 1
+fi
+
+# shellcheck disable=SC2034 # bucket() uses them.
+BACKUP_ACCESS_KEY="$access_key" BACKUP_SECRET_KEY="$secret_key"
+check="$url/check-$(date --utc +%Y-%m-%dT%H%M%SZ)"
+if ! bucket --data-binary check --request PUT --header 'Content-Type: text/plain' "$check"; then
+  echo "The bucket does not accept files. Check its address, the two keys and the token's permission." >&2
+  exit 1
+fi
+bucket --request DELETE "$check" >/dev/null 2>&1 || true
+if ! bucket --head "$check" >/dev/null 2>&1; then
+  echo
+  echo "WARNING: this PC can delete files from the bucket, so the 30-day lock rule is missing."
+  echo "Add it in the bucket's settings, as README.md says."
+  echo
 fi
 
 echo "Paste your backup key, or press Enter if you do not have one yet (it stays hidden):"

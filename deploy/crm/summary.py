@@ -10,7 +10,7 @@ as you called them, but no sender, contact, message or amount.
 
 import os
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 
@@ -35,8 +35,10 @@ WEEK = timedelta(days=7)
 # Both are set by contact-intake, and retention.py looks for them too.
 UNVERIFIED_PREFIX = "[Unverified] "
 VERIFIED_LINE = r"\nVerified: yes\nReceived: [^\n]*$"
-LAST_BACKUP = Path("/backups/last")  # Written by backup.sh.
+BACKUPS = Path("/backups")  # backup.sh writes two dates here.
 BACKUP_LATE = timedelta(hours=36)
+# The bucket deletes backups after 60 days, and the privacy notice promises 90.
+BACKUP_TOO_OLD = timedelta(days=70)
 
 
 def day(value):
@@ -107,12 +109,18 @@ def payments_sections(org):
 def backup_line():
     """(whether backups work, sentence)"""
     try:
-        last = datetime.fromisoformat(LAST_BACKUP.read_text().strip())
+        last = datetime.fromisoformat((BACKUPS / "last").read_text().strip())
+        oldest = date.fromisoformat((BACKUPS / "oldest").read_text().strip())
     except (OSError, ValueError):
         return False, "No backup has been made yet."
     when = timezone.localtime(last)
     if timezone.now() - last > BACKUP_LATE:
         return False, f"The last backup is from {day(when)}. The nightly backup is not working."
+    if timezone.localdate() - oldest > BACKUP_TOO_OLD:
+        return False, (
+            f"The bucket still holds a backup from {oldest:%d %b %Y}. Its rule that deletes them "
+            "after 60 days is missing or not working: check it in Cloudflare."
+        )
     return True, f"Last backup: {day(when)} at {when:%H:%M}."
 
 

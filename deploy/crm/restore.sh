@@ -5,15 +5,17 @@ set -euo pipefail
 file="${1:+$(readlink -f "$1")}"
 cd "$(dirname "$(readlink -f "$0")")"
 . ./backup-lib.sh
+start
 
 if [ -z "$file" ]; then
-  names="$(bucket "$BACKUP_URL?list-type=2" | grep -oE '<Key>crm-[0-9TZ-]+\.tar\.age</Key>' | sed -E 's/<[^>]*>//g' | sort || true)"
+  names="$(backup_names)"
   if [ -z "$names" ]; then
     echo "There are no backups in the bucket." >&2
     exit 1
   fi
   echo "Backups in the bucket (times are UTC):"
   echo "$names"
+  echo "After a break-in, do not take the newest: README.md says how to choose."
   newest="$(tail -n 1 <<<"$names")"
   echo "Paste the name of the one to restore, or press Enter for $newest:"
   read -r name
