@@ -21,9 +21,9 @@
 	}
 }
 
-# `anteprima` is for checking the server before the main domain moves to it;
+# `preview` is for checking the server before the main domain moves to it;
 # `localhost` is for the health check and local tests.
-http://riccardozuliani.com, http://anteprima.riccardozuliani.com, http://localhost {
+http://riccardozuliani.com, http://preview.riccardozuliani.com, http://localhost {
 	encode zstd gzip
 	header {
 		X-Content-Type-Options nosniff

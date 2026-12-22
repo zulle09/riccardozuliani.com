@@ -152,7 +152,7 @@ Then two Cloudflare settings:
 
 ## 5. Try the preview
 
-In the tunnel: **Routes → Add route → Published application**, hostname `anteprima.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://anteprima.riccardozuliani.com`: this is the site served by the home PC.
+In the tunnel: **Routes → Add route → Published application**, hostname `preview.riccardozuliani.com`, service URL `http://caddy:80`. Open `https://preview.riccardozuliani.com`: this is the site served by the home PC.
 
 ## 6. Move the domain to the PC
 
