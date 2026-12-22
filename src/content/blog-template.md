@@ -1,6 +1,5 @@
 ---
-# Copia questo file con un nome tipo "ai-agents-for-smes.md" (il nome diventa l'URL /blog/ai-agents-for-smes/)
-# I file che iniziano con "_" vengono ignorati.
+# Copia questo file in blog/ con un nome tipo "ai-agents-for-smes.md" (il nome diventa l'URL /blog/ai-agents-for-smes/)
 title: 'Article title'
 description: 'One or two sentences (max 200 characters): shown in the list, on Google and in the LinkedIn preview.'
 pubDate: 2027-01-15
