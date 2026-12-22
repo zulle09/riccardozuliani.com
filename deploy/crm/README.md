@@ -111,7 +111,9 @@ The **Invoices** page shows what is late, due and paid. The project's **Invoices
 
 **To delete a payment**, press **Edit fields**, tick **Delete this payment** and save. It goes within a minute, even if it was already paid, and can't be recovered. BottleCRM alone can only cancel invoices.
 
-**Clients get no email from these invoices.** Within a minute `crm-payments` removes the client's address and turns off BottleCRM's automatic reminders, whose links would not open for clients anyway: Cloudflare Access protects the whole CRM. So don't press the buttons that send or remind. BottleCRM does not issue Italian electronic invoices either: keep using your usual tool for those.
+**Clients get no email from these invoices.** Within a minute `crm-payments` removes the client's address and turns off BottleCRM's automatic reminders, whose links would not open for clients anyway: Cloudflare Access protects the whole CRM. So don't press the buttons that send or remind.
+
+**Leave the Estimates and Recurring tabs alone.** The CRM's pages cannot delete what you create there, and a client who has some can't be deleted either. BottleCRM does not issue Italian electronic invoices: keep using your usual tool for estimates and invoices.
 
 ## Security and privacy
 
@@ -185,7 +187,7 @@ gpg -d ~/crm-media.tar.gpg | sudo docker compose exec -T crm-backend tar -xf - -
 
 **Changing the app password.** Put the new one in `/srv/crm/email-password` with `sudo nano`, then run `sudo docker compose restart crm-worker`.
 
-**Adding or changing the calendar token.** Put it in `/srv/crm/calendar-token` with `sudo nano`, then run `sudo docker compose restart crm-payments`. Revoke the old one in Hostinger.
+**Adding or changing the calendar token.** Put it alone in `/srv/crm/calendar-token` with `sudo nano`, in place of the old one, then run `sudo docker compose restart crm-payments`. When `sudo docker compose logs crm-payments` says that the token works, revoke the old one in Hostinger.
 
 **Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Make a backup, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 

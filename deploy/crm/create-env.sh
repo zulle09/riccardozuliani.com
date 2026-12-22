@@ -28,9 +28,9 @@ IFS= read -rs calendar_token || true
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 umask 077
-mkdir -p "$data"/{postgres,redis,media,outbox,schedule}
+mkdir -p "$data"/{postgres,redis,media,outbox,schedule,payments}
 # Open to the containers that do not run as root. The folder above keeps everyone else out.
-chmod 777 "$data/schedule"
+chmod 777 "$data"/{schedule,payments}
 printf '%s' "$mail_password" > "$data/email-password"
 printf '%s' "$calendar_token" > "$data/calendar-token"
 chmod 644 "$data/email-password" "$data/calendar-token"

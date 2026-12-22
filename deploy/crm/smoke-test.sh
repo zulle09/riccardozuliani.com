@@ -33,7 +33,7 @@ sed -i --follow-symlinks \
   -e 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA/' \
   -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' .env
 # fake-hostinger.py, started below next to the script that uses it.
-echo HOSTINGER_API=http://127.0.0.1:9000 >> .env
+echo HOSTINGER_API=http://crm-backend:9000 >> .env
 docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
 docker compose up --detach --build --wait
 
@@ -181,9 +181,22 @@ if in_database 'Babbage'; then exit 1; fi
 
 echo "--- Payments: due dates reach the calendar without names, and a paid or deleted one leaves it"
 ./simplify.sh
-docker compose exec -T --detach crm-payments python -c "$(cat fake-hostinger.py)"
+docker compose exec -T --detach crm-backend python -c "$(cat fake-hostinger.py)"
+payments_log() { # wait for a line from the service's last start
+  for _ in $(seq 45); do
+    if docker compose logs --since "$restarted" crm-payments | grep "$1"; then return; fi
+    sleep 2
+  done
+  return 1
+}
+restart_payments() {
+  restarted="$(date --utc +%FT%TZ)"
+  docker compose restart crm-payments
+}
+restart_payments # It gave up for 10 minutes while the stand-in was not there yet.
+payments_log 'the token works'
 calendar() {
-  docker compose exec -T crm-payments python -c \
+  docker compose exec -T crm-backend python -c \
     "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9000/all').read().decode())"
 }
 calendar_has() { # number of entries; the service looks every minute
@@ -205,7 +218,7 @@ from common.models import Comment, Org
 from common.tasks import set_rls_context
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
-from invoices.models import Invoice, InvoiceLineItem, Payment
+from invoices.models import Invoice, InvoiceLineItem, Payment, RecurringInvoice
 
 org = Org.objects.get(name="Smoke test")
 set_rls_context(org.id)
@@ -227,6 +240,10 @@ for title, days in [("Deposit", -1), ("Balance", 40)]:
         content_type=ContentType.objects.get_for_model(invoice), object_id=invoice.pk,
         comment="Lamarr note", org=org,
     )
+RecurringInvoice.objects.create(
+    title="Monthly", account=account, org=org, client_email="hedy@example.com", auto_send=True,
+    next_generation_date=today + timedelta(days=30),
+)
 '
 calendar_has 3 # One due, and one due and late.
 calendar | jq --exit-status \
@@ -234,6 +251,9 @@ calendar | jq --exit-status \
 calendar | grep "$(date --utc --date '40 days' +%F)T09:00:00" >/dev/null
 if calendar | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
 in_crm '
+recurring = RecurringInvoice.objects.get(account__name="Lamarr")
+assert (recurring.client_email, recurring.auto_send) == ("", False)
+recurring.delete()
 for invoice in Invoice.objects.filter(account__name="Lamarr"):
     assert (invoice.status, invoice.client_email) == ("Sent", ""), invoice.status
     if invoice.invoice_title == "Deposit":
@@ -259,6 +279,12 @@ in_crm 'Account.objects.get(name="Lamarr").delete()'
 retention
 if in_database 'Lamarr'; then exit 1; fi
 if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
+
+echo "--- A calendar token pasted under the old one is refused and stays out of the log"
+printf '%s\n' "$calendar_token" another-calendar-token > "$CRM_DATA/calendar-token"
+restart_payments
+payments_log 'one token and nothing else'
+if docker compose logs crm-payments | grep --extended-regexp '(test|another)-calendar-token'; then exit 1; fi
 
 echo "--- The weekly update leaves everything running"
 ./update.sh

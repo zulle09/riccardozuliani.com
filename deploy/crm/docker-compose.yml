@@ -156,7 +156,7 @@ services:
     command: ["python", "/payments.py"]
     secrets: [calendar-token]
     volumes:
-      - schedule:/state
+      - payments:/state
       - ./payments.py:/payments.py:ro
       - ./simplify.py:/simplify.py:ro
     depends_on:
@@ -217,3 +217,5 @@ volumes:
     driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/outbox" }
   schedule:
     driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/schedule" }
+  payments:
+    driver_opts: { type: none, o: bind, device: "${CRM_DATA:-/srv/crm}/payments" }

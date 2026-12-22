@@ -74,4 +74,4 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_DELETE = handle_request
 
 
-HTTPServer(("127.0.0.1", 9000), Handler).serve_forever()
+HTTPServer(("0.0.0.0", 9000), Handler).serve_forever()
