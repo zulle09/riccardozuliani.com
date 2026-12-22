@@ -2,9 +2,9 @@
 
 Runs once a day in BottleCRM's own image (the `crm-retention` service). Only leads tied to the
 website's lead webhook are deleted. What BottleCRM leaves behind is cleared for every deleted
-lead, client, deal, project and task, also the ones deleted by hand. The periods must match `privacySections` in
-src/data/profile.ts and deploy/contact-intake/server.mjs, which also sets the title prefix and
-the "Verified" and "Received" lines.
+lead, client, deal, project, task and invoice, also the ones deleted by hand. The periods must
+match `privacySections` in src/data/profile.ts and deploy/contact-intake/server.mjs, which also
+sets the title prefix and the "Verified" and "Received" lines.
 """
 
 import os
@@ -31,6 +31,7 @@ from common.models import (
 )
 from common.portal_tokens import resolve_portal_org
 from common.tasks import set_rls_context
+from invoices.models import Invoice
 from leads.models import Lead, LeadIntake, LeadIntakeEvent
 from opportunity.models import Opportunity
 from projects.models import Project
@@ -48,6 +49,7 @@ RECORDS = {
     "deal": Opportunity,
     "project": Project,
     "task": Task,
+    "invoice": Invoice,
 }
 
 

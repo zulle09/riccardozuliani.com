@@ -24,7 +24,7 @@ As of 22 December 2026. Update this table when a part goes live.
 
 Until the domain moves to the home PC, visitors see the version on GitHub Pages. It has no form, and visitors get in touch by email.
 
-Automated tests cover the site, the form service, the server image and the path from a form request to a lead in the CRM. Some parts need the real PC and accounts, so they are still to be tried: the Cloudflare tunnel and Access, Tailscale, Turnstile with real keys, email sent through Hostinger, and the editor with a real GitHub token.
+Automated tests cover the site, the form service, the server image and the path from a form request to a lead in the CRM. Some parts need the real PC and accounts, so they are still to be tried: the Cloudflare tunnel and Access, Tailscale, Turnstile with real keys, email sent through Hostinger, payment dates in the real Hostinger calendar, and the editor with a real GitHub token.
 
 ### Going live
 
@@ -108,7 +108,7 @@ docker build -f deploy/Dockerfile -t rz-site .
 deploy/smoke-test.sh rz-site
 ```
 
-**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, tests deletion and a backup, then removes everything. It needs Linux with Docker on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
+**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, tests payments with a stand-in calendar, deletion and a backup, then removes everything. It needs Linux with Docker on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
 
 **The editor.** Run `npm install` and `npm run dev` in `deploy/editor`, then open `http://localhost:5173`. In Chrome or Edge, choose **Work with Local Repository** to edit files on your computer.
 
@@ -243,7 +243,7 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 
 ## The CRM
 
-[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes. It holds the requests from the form as leads, then clients, deals and projects with tasks and time.
+[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
 
 | Container | Job |
 |---|---|
@@ -253,13 +253,16 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 | `crm-worker` | Background work and every email. The only container with the mailbox password |
 | `crm-beat` | Starts scheduled jobs |
 | `crm-retention` | Deletes expired requests once a day |
+| `crm-payments` | Keeps the list of payments and writes their due dates in the Hostinger calendar. The only container with the calendar token |
 | `crm-db`, `crm-redis` | Database (PostgreSQL) and queue |
 
 Only `contact-intake` and `crm-frontend` can be reached through Caddy, and neither can reach the database.
 
 Everything the CRM saves is in an encrypted storage on the PC. It closes when the PC turns off, so **after every restart the CRM and the form stay off until you unlock it**. The site and SSH come back by themselves. See [Daily use](deploy/crm/README.md#daily-use).
 
-The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project) and what not to use the CRM for, such as Italian electronic invoices.
+The calendar gets a link for each payment, without names or amounts.
+
+The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project), [how to follow payments](deploy/crm/README.md#payments) and what not to use the CRM for, such as Italian electronic invoices.
 
 ## The home server
 
@@ -368,6 +371,7 @@ What is up to you:
 | `LEAD_WEBHOOK_ID`, `LEAD_WEBHOOK_KEY` | CRM's `.env` | **Yes** | Lets the form create leads |
 | `BOTTLECRM_VERSION` | CRM's `.env` | No | Version of the CRM |
 | Mailbox app password | `/srv/crm/email-password` on the PC | **Yes** | Lets the CRM send email |
+| Hostinger API token | `/srv/crm/calendar-token` on the PC | **Yes** | Lets the CRM write in the calendar. It opens the whole mailbox |
 | Editor's GitHub token | The browser that uses the editor | **Yes** | Lets the editor save articles |
 
 `create-env.sh` generates the CRM's other passwords. `.env` files are ignored by Git: never commit one.
@@ -397,6 +401,7 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | Requests arrive but no email does | The webhook in the CRM has [no owner](deploy/crm/README.md#4-connect-the-form), or the mailbox password is wrong |
 | Every request is `[Unverified]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
+| Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
 | You cannot sign in to the CRM | The sign-in link comes by email, so check the mailbox password and `crm-worker` |
 | A new article is not online | `draft` is still `true`, or the build failed: look in GitHub's **Actions** |
 | The home PC shows an old version | `WEB_TAG` is still set, or `image.yml` failed |
@@ -417,5 +422,7 @@ The commands for status and logs are in [Everyday use](deploy/README.md#everyday
 | Editor on its own subdomain | Its GitHub token stays out of reach of any script on the public site |
 | Only the CRM's data is encrypted, not the whole disk | The site and SSH come back by themselves after a restart |
 | CRM email from `info@` | The email plan has a single mailbox. The CRM gets an app password, which can be revoked on its own |
+| BottleCRM, simplified, instead of a CRM made to measure | Less code of our own to look after |
+| Payment dates in a calendar of their own, without names or amounts | The calendar can be on any device, and the details stay in the CRM |
 | BottleCRM is updated by hand | A new version can change the database, so a backup comes first |
 | Few packages, no UI framework | Less to update and a light page |

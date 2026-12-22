@@ -52,7 +52,7 @@ What remains, even with all of this:
 - **BottleCRM does not update itself.** It changes only when you follow the update steps in the CRM guide, so check for a new version about once a month.
 - **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow". Do the same for "Check the contact form", which emails you when the form is off.
 - **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
-- **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. At worst, one in BottleCRM also exposes the `info@` mailbox, because the CRM sends its emails from there. Neither opens the way to the home network.
+- **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. At worst, one in BottleCRM also exposes the `info@` mailbox, because the CRM sends its emails from there and writes in its calendar. Neither opens the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
 - **Someone who takes the PC** cannot open the CRM's storage, but can read the rest of the disk, including the keys of Cloudflare and Tailscale. "If the PC is stolen" says how to make them useless.
 - **Cloudflare can read the traffic**, form messages and CRM pages included, because it handles HTTPS before the tunnel. In return, visitors never see your home address.
@@ -171,7 +171,7 @@ The CRM's data stays locked. Make the keys on the rest of the disk useless:
 
 1. In Tailscale, remove `casa` from [Machines](https://login.tailscale.com/admin/machines).
 2. In Cloudflare, delete the tunnel. Then bring the site back on GitHub Pages as in "Going back".
-3. In Hostinger, delete the CRM's app password. In Cloudflare, replace the Turnstile secret key.
+3. In Hostinger, delete the CRM's app password and its API token. In Cloudflare, replace the Turnstile secret key.
 4. On the new PC, install the CRM again, with new keys, and restore its backup as described in the [CRM guide](crm/README.md#daily-use).
 
 ## Everyday use
