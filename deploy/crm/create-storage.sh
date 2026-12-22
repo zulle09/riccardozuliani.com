@@ -38,10 +38,11 @@ trap - ERR INT
 install -d -m 700 "$folder"
 chattr +i "$folder"
 
-# When the PC turns off, Docker stops before the storage is closed.
+# When the PC turns off, Docker stops before the storage is closed. The second unit is LVM's, which
+# would otherwise unmount it early.
 cat > /etc/systemd/system/docker.service.d/crm-storage.conf <<UNIT
 [Unit]
-After=srv-crm.mount
+After=srv-crm.mount blk-availability.service
 UNIT
 systemctl daemon-reload
 
