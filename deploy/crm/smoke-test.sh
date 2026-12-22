@@ -306,7 +306,7 @@ assert cache.get(f"weekly-summary:{org.pk}"), "the first start did not wait for 
 # As if the last one had left two weeks ago.
 cache.set(f"weekly-summary:{org.pk}", timezone.now() - timedelta(days=14), timeout=None)
 '
-summary_log() { docker compose logs crm-summary | grep 'summary: sent' | wc -l; }
+summary_log() { docker compose logs crm-summary | grep --count 'summary: sent'; }
 for _ in $(seq 45); do
   if [ "$(summary_log)" -ge 1 ]; then break; fi
   sleep 2
@@ -358,7 +358,7 @@ PY
 }
 summary | grep 'No backup has been made yet'
 settings="$bucket"$'\n'testaccess$'\n'testsecret
-if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" | grep --quiet 'every night'; then exit 1; fi
+if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" >/dev/null; then exit 1; fi
 [ ! -e "$CRM_DATA/backup.conf" ] # A key that was not saved is never used.
 age-keygen --output "$backup/key" 2>/dev/null
 key="$(grep '^AGE' "$backup/key")"
