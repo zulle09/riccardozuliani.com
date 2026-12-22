@@ -205,5 +205,7 @@ If BottleCRM's orange look is back afterwards, everything still works: the new v
 ```bash
 sudo git fetch
 sudo git diff HEAD origin/main -- . ../contact-intake   # anything you do not recognise? stop here
-sudo git merge --ff-only origin/main && sudo docker compose up -d --build --wait
+sudo git merge --ff-only origin/main && sudo docker compose up -d --build --force-recreate --wait
 ```
+
+Without `--force-recreate`, Docker would keep running the old version of scripts such as `payments.py`.
