@@ -48,7 +48,7 @@ Three things are up to you:
 
 What remains, even with all of this:
 
-- **The CRM's containers do not update themselves.** BottleCRM, its database and the form service change only when you follow the update steps in the CRM guide, so check for a new version about once a month.
+- **BottleCRM does not update itself.** It changes only when you follow the update steps in the CRM guide, so check for a new version about once a month.
 - **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow".
 - **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
 - **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. It would not open the way to the home network.
