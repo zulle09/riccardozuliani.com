@@ -76,7 +76,7 @@ The form appears only when the site is built with the *site key*, and only in th
 | BottleCRM itself | Runs in containers that cannot reach your home network, without the Google Analytics that its pages would load | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
-**Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. Whoever has the PC in hand can read its disk, unless you encrypted it when installing Ubuntu.
+**Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. The disk is encrypted if you chose so in [step 1 of the site guide](../README.md#1-install-the-pc), which also says what happens if someone takes the whole PC.
 
 **What is not automatic.** The deletion periods cover the CRM only. Emails you exchange with people, and old backups, are yours to delete. If someone asks you to erase their data, delete the lead, those emails and the backups that contain it.
 
