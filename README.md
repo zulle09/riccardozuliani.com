@@ -302,7 +302,7 @@ The workflows do not run the tests in `tests/`, so run `npm test` before you pus
 
 - **Nothing to connect to from outside.** The PC accepts only SSH, with a key, from the home network or Tailscale.
 - **A break-in stays contained.** Containers cannot reach the home network, and those open to the outside cannot reach the database.
-- **Private pages have two locks.** Cloudflare Access comes first. Then the CRM sends a sign-in link by email, and the editor needs a GitHub token to save.
+- **Private pages have two locks.** Cloudflare Access comes first. Then the CRM accepts only `info@`, which gets a sign-in link by email, and the editor needs a GitHub token to save.
 - **CRM data is encrypted on disk**, so a stolen PC that is off does not reveal it.
 - **No secrets in this repository.** It is public, and none of the protections rely on it being secret.
 
@@ -404,7 +404,7 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | Every request is `[Unverified]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
 | Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
-| You cannot sign in to the CRM | The sign-in link comes by email, so check the mailbox password and `crm-worker` |
+| You cannot sign in to the CRM | Only `info@` can, and other addresses get no email. The sign-in link comes by email, so check the mailbox password and `crm-worker` |
 | A new article is not online | `draft` is still `true`, or the build failed: look in GitHub's **Actions** |
 | The home PC shows an old version | `WEB_TAG` is still set, or `image.yml` failed |
 | A change in `deploy/` has no effect on the PC | Scripts and Compose files are [applied by hand](deploy/README.md#everyday-use) |

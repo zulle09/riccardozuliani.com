@@ -68,6 +68,64 @@ inside() { docker compose exec -T contact-intake wget -qO- "$@"; }
 echo "--- The app answers on the network Caddy uses"
 inside --header 'Host: crm.riccardozuliani.com' http://crm-frontend:3000/login | grep --quiet '<html'
 
+echo "--- Only the owner can sign in or have an account"
+docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
+import json, urllib.error, urllib.request
+from datetime import timedelta
+import django
+
+django.setup()
+from common.models import MagicLinkToken, Org, Profile, User
+from common.serializer import OrgAwareRefreshToken
+from common.tasks import set_rls_context
+from django.contrib.auth.hashers import make_password
+from django.utils import timezone
+
+OWNER, STRANGER, MEMBER = "info@riccardozuliani.com", "stranger@example.com", "smoke@example.com"
+
+
+def post(path, body, **headers):
+    request = urllib.request.Request(
+        f"http://localhost:8000/api/{path}/",
+        json.dumps(body).encode(),
+        {"Content-Type": "application/json", **headers},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+
+
+def verify(email, delivery):
+    """Use a link or code for `email` that exists already, as if it had been sent."""
+    row = MagicLinkToken.objects.create(
+        email=email, token=f"{delivery}-{email}", delivery=delivery,
+        code_hash=make_password("123456"), expires_at=timezone.now() + timedelta(minutes=5),
+    )
+    if delivery == "link":
+        return post("auth/magic-link/verify", {"token": row.token})
+    return post("auth/magic-link/verify-code", {"email": email, "code": "123456"})
+
+
+for delivery in ("link", "code"):
+    request = {"email": STRANGER, "delivery": delivery}
+    assert post("auth/magic-link/request", request) == 403
+    assert not MagicLinkToken.objects.filter(email=STRANGER, delivery=delivery).exists()
+    assert verify(STRANGER, delivery) == 403
+    assert verify(MEMBER, delivery) == 403  # Even with an account made some other way.
+    assert post("auth/magic-link/request", {"email": OWNER.title(), "delivery": delivery}) == 200
+    assert verify(OWNER, delivery) == 200
+
+org = Org.objects.get(name="Smoke test")
+set_rls_context(org.id)
+admin = Profile.objects.get(user__email=MEMBER)
+token = OrgAwareRefreshToken.for_user_and_org(admin.user, org, admin).access_token
+invite = {"email": STRANGER, "role": "ADMIN"}
+assert post("users", invite, Authorization=f"Bearer {token}") == 403
+assert not User.objects.filter(email=STRANGER).exists()
+PY
+
 echo "--- The containers reachable from outside cannot reach the database or Redis"
 for service in contact-intake crm-frontend; do
   for target in crm-db:5432 crm-redis:6379; do
