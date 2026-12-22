@@ -56,7 +56,7 @@ Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-t
 
 ### 4. Connect the form
 
-1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says.
+1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says. Then, in **Settings → Organization**, set the currency to EUR and the time zone to Europe/Rome: the CRM starts in dollars and UTC, and a project's currency can't change once it has time or invoices.
 2. **Settings → Lead capture → New webhook**: name `Website`, preset **Any tool**, source **Web form**. The CRM shows the address and the key only once.
 3. On the webhook's page, choose yourself as owner. Without an owner the leads arrive but you get no email.
 4. In `.env`, fill in `LEAD_WEBHOOK_ID` (the code in the address, between `/leads/` and the final `/`) and `LEAD_WEBHOOK_KEY` (the key), then run `sudo docker compose up -d`.
@@ -77,6 +77,20 @@ The form appears only when the site is built with the *site key*, and only in th
 - **Don't trust the sender's address.** A request without `[Unverified]` was sent by a person, but nobody checked that the email address is theirs. If someone writes with a client's address, the message is added to that client's lead. Before acting on something like new bank details, ask the client through a contact you already have.
 - If the CRM is off or being updated, requests stay on disk and go out by themselves when it comes back.
 
+## From request to project
+
+Projects are already part of BottleCRM, under **Projects** in the menu.
+
+1. While you are still talking, keep the request as a lead. Convert it only when the work is agreed: leads expire by themselves, clients don't.
+2. On the lead, **Convert lead**. It creates an account (the client), a contact and a deal, and can't be undone.
+3. **View deal → Edit**: stage **Closed Won**, the amount and the closing date, then **Save changes**.
+4. Back on the deal, **Start a project** opens a form filled from the deal. Add the dates, then **Create project**.
+5. The project holds tasks, time, files and comments, and shows hours and money against the budget. At the end, set its status to **Completed**.
+
+For a client who did not use the form: **Accounts → New account**, then **Projects → New project**.
+
+Links in the estimates and invoices sent from the CRM don't open for clients, because Cloudflare Access protects the whole CRM: send the PDF. BottleCRM does not issue Italian electronic invoices, so its invoices are only a record.
+
 ## Security and privacy
 
 | What | How it is protected | What risk remains |
@@ -88,9 +102,9 @@ The form appears only when the site is built with the *site key*, and only in th
 
 **Where the data is.** Requests are only on the PC: in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. Visitors' IP addresses are not stored. The disk is encrypted if you chose so in [step 1 of the site guide](../README.md#1-install-the-pc), which also says what happens if someone takes the whole PC.
 
-**What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
+**What is deleted by itself.** The daily job deletes expired requests. It also clears what BottleCRM keeps after a lead, client, deal, project or task is deleted, by the job or by you: notifications, history, notes, attachments and the copy in the delivery log. That takes up to two days.
 
-**What is not.** Emails you exchange with people, and old backups, are yours to delete. If someone asks you to erase their data, delete the lead, those emails and the backups that contain it.
+**What is not.** Clients, emails you exchange with people and old backups are yours to delete. If someone asks you to erase their data, delete their project, deal, contact, account and lead, those emails and the backups that contain them. Keep what the law makes you keep, such as invoices.
 
 ## Daily use
 

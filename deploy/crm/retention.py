@@ -2,7 +2,7 @@
 
 Runs once a day in BottleCRM's own image (the `crm-retention` service). Only leads tied to the
 website's lead webhook are deleted. What BottleCRM leaves behind is cleared for every deleted
-lead, also the ones deleted by hand. The periods must match `privacySections` in
+lead, client, deal, project and task, also the ones deleted by hand. The periods must match `privacySections` in
 src/data/profile.ts and deploy/contact-intake/server.mjs, which also sets the title prefix and
 the "Verified" and "Received" lines.
 """
@@ -14,7 +14,9 @@ import django
 
 django.setup()
 
+from accounts.models import Account
 from automation.models import AutomationRun
+from contacts.models import Contact
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Q
 from django.utils import timezone
@@ -30,48 +32,66 @@ from common.models import (
 from common.portal_tokens import resolve_portal_org
 from common.tasks import set_rls_context
 from leads.models import Lead, LeadIntake, LeadIntakeEvent
+from opportunity.models import Opportunity
+from projects.models import Project
+from tasks.models import Task
 
 UNVERIFIED_PREFIX = "[Unverified] "
 UNVERIFIED_DAYS = 30
 REQUEST_DAYS = 730
 
+# What can hold a person's details, by the name BottleCRM's automation log uses for it.
+RECORDS = {
+    "lead": Lead,
+    "account": Account,
+    "contact": Contact,
+    "deal": Opportunity,
+    "project": Project,
+    "task": Task,
+}
+
 
 def delete_leftovers(org_id, webhook_id, now):
-    """Clear what still names or quotes a person once their lead is gone.
+    """Clear what still names or quotes a person once their record is gone.
 
-    BottleCRM links these rows to a lead by its id alone, so deleting the lead keeps them.
+    BottleCRM links these rows to a record by its id alone, so deleting the record keeps them.
     """
-    leads = Lead.objects.filter(org_id=org_id).values("pk")
-    on_leads = {
-        "org_id": org_id,
-        "content_type": ContentType.objects.get_for_model(Lead),
-    }
+    leftovers = []
+    for key, model in RECORDS.items():
+        existing = model.objects.filter(org_id=org_id).values("pk")
+        on_records = {
+            "org_id": org_id,
+            "content_type": ContentType.objects.get_for_model(model),
+        }
+        comments = Comment.objects.filter(**on_records).exclude(object_id__in=existing)
+        attachments = Attachments.objects.filter(**on_records).exclude(
+            object_id__in=existing
+        )
+        for row in CommentFiles.objects.filter(comment__in=comments):
+            row.comment_file.delete(save=False)
+        for row in attachments:
+            row.attachment.delete(save=False)
 
-    comments = Comment.objects.filter(**on_leads).exclude(object_id__in=leads)
-    attachments = Attachments.objects.filter(**on_leads).exclude(object_id__in=leads)
-    for row in CommentFiles.objects.filter(comment__in=comments):
-        row.comment_file.delete(save=False)
-    for row in attachments:
-        row.attachment.delete(save=False)
-
-    of_leads = {"org_id": org_id, "entity_type": "Lead"}
-    leftovers = [
-        comments,
-        attachments,
-        Notification.objects.filter(**of_leads).exclude(entity_id__in=leads),
-        Activity.objects.filter(**of_leads).exclude(entity_id__in=leads),
-        AutomationRun.objects.filter(org_id=org_id, object_key="lead").exclude(
-            record_id__in=leads
-        ),
-        # The webhook's log keeps a copy of each request. A day's grace, because a repeated
-        # delivery is recognized by its row here.
+        of_records = {"org_id": org_id, "entity_type": model.__name__}
+        leftovers += [
+            comments,
+            attachments,
+            Notification.objects.filter(**of_records).exclude(entity_id__in=existing),
+            Activity.objects.filter(**of_records).exclude(entity_id__in=existing),
+            AutomationRun.objects.filter(org_id=org_id, object_key=key).exclude(
+                record_id__in=existing
+            ),
+        ]
+    # The webhook's log keeps a copy of each request. A day's grace, because a repeated
+    # delivery is recognized by its row here.
+    leftovers.append(
         LeadIntakeEvent.objects.filter(
             org_id=org_id,
             intake_id=webhook_id,
             lead=None,
             received_at__lt=now - timedelta(days=1),
-        ),
-    ]
+        )
+    )
     return sum(rows.delete()[0] for rows in leftovers)
 
 
