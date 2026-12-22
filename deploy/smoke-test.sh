@@ -23,6 +23,7 @@ asset="$(docker exec "$container" sh -c 'cd /srv && ls _astro/*.css _astro/*.wof
 
 check "$site" / '^HTTP/1.1 200'
 check "$site" / '^cache-control: public, max-age=600'
+check "$site" / "^content-security-policy: frame-ancestors 'none'"
 check "$site" /Riccardo_Zuliani_CV.pdf '^content-type: application/pdf'
 check "$site" /email/banner.png '^HTTP/1.1 200'
 check "$site" "/$asset" '^cache-control: .*immutable'
