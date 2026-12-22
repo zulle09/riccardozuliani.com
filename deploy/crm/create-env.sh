@@ -24,6 +24,7 @@ DBPASSWORD=$(secret)
 POSTGRES_PASSWORD=$(secret)
 
 # Email: BottleCRM signs you in with an emailed link, so nobody gets in until this works.
+# Put the password in single quotes: a bare \$ or # would cut it.
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
 EMAIL_HOST=smtp.hostinger.com
 EMAIL_PORT=465

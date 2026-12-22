@@ -118,4 +118,6 @@ Per aprire il CRM all'esterno, in quest'ordine:
 
 Il percorso del form non richiede altro: passa dalla route del dominio principale.
 
+Per installare il CRM e accendere il form segui [`crm/README.md`](crm/README.md).
+
 Per altre app: la rotta è un file in `caddy/paths/` (percorso) o in `caddy/hosts/` (sottodominio) ed entra nell'immagine con il push successivo. Usa solo sottodomini di primo livello: il certificato gratuito di Cloudflare non copre `api.crm.riccardozuliani.com`.

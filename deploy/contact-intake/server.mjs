@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 export const FORM_PATH = '/webhook/contact';
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
 const TOPICS = { project: 'New project', job: 'Job opportunity', other: 'Other' };
-// The retention job in deploy/crm/retention.py looks for this prefix.
+// The retention job in deploy/crm/retention.py looks for this prefix and for `Verified: yes`.
 const UNVERIFIED_PREFIX = '[Unverified] ';
 
 const MAX_BODY_BYTES = 64 * 1024;

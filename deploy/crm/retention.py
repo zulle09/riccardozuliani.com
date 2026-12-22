@@ -1,8 +1,9 @@
 """Deletes website requests once the periods promised in the privacy notice have passed.
 
-Runs once a day in BottleCRM's own image (the `crm-retention` service). Only leads made by the
+Runs once a day in BottleCRM's own image (the `crm-retention` service). Only leads tied to the
 website's lead webhook are touched. The periods must match `privacySections` in
-src/data/profile.ts, and the title prefix must match deploy/contact-intake/server.mjs.
+src/data/profile.ts; the title prefix and the "Verified" line must match
+deploy/contact-intake/server.mjs.
 """
 
 import os
@@ -40,14 +41,20 @@ def main():
     unverified = Q(
         title__startswith=UNVERIFIED_PREFIX,
         status="assigned",
-        created_at__lt=now - timedelta(days=UNVERIFIED_DAYS),
+        last_enquiry_at__lt=now - timedelta(days=UNVERIFIED_DAYS),
     )
     old = Q(updated_at__lt=now - timedelta(days=REQUEST_DAYS))
-    expired = Lead.objects.filter(
-        unverified | old, org_id=org_id, external_source=f"intake:{webhook_id}"
+    website = Lead.objects.filter(
+        org_id=org_id, external_source=f"intake:{webhook_id}"
+    )
+    # A repeat enquiry joins the existing lead and leaves its title alone, so a lead that started
+    # unverified can hold a verified request.
+    has_verified = website.filter(interactions__body__contains="\nVerified: yes")
+    expired = website.filter(old) | website.filter(unverified).exclude(
+        pk__in=has_verified.values("pk")
     )
     count = 0
-    for lead in expired:
+    for lead in expired.distinct():
         lead.delete()
         count += 1
 

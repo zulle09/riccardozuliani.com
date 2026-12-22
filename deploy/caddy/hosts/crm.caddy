@@ -1,0 +1,6 @@
+http://crm.riccardozuliani.com {
+	# BottleCRM's pages load its maker's Google Analytics, which would get the address and title
+	# of every page opened here. With this policy the browser runs and calls only the CRM itself.
+	header >Content-Security-Policy "script-src 'self' 'unsafe-inline'; connect-src 'self'"
+	import app_proxy crm-frontend:3000
+}

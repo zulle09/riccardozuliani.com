@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Start the whole CRM project, send a form request and check that it becomes a lead.
+# Creates .env and removes it at the end together with the volumes, so it refuses to run where
+# a real CRM is installed.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
+
+if [ -e .env ]; then
+  echo ".env exists: this looks like a real installation, not running." >&2
+  exit 1
+fi
+finish() {
+  status=$?
+  if [ "$status" -ne 0 ]; then docker compose ps; docker compose logs --tail 40; fi
+  docker compose down --volumes --timeout 5
+  rm -f .env
+}
+trap finish EXIT
+
+./create-env.sh
+# Cloudflare's test key: every token passes. Emails go to the worker's log.
+sed -i \
+  -e 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA/' \
+  -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' .env
+docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
+docker compose up --detach --build --wait
+
+# The steps a person does in the CRM: sign in, create the organization, create the webhook.
+docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - >> .env <<'PY'
+import json, urllib.request
+import django
+
+django.setup()
+from django.contrib.auth import get_user_model
+from common.models import Org, Profile
+from common.serializer import OrgAwareRefreshToken
+from common.tasks import set_rls_context
+
+user = get_user_model().objects.create_user(email="smoke@example.com", password=None)
+org = Org.objects.create(name="Smoke test")
+set_rls_context(org.id)
+profile = Profile.objects.create(user=user, org=org, role="ADMIN", is_organization_admin=True)
+token = OrgAwareRefreshToken.for_user_and_org(user, org, profile).access_token
+request = urllib.request.Request(
+    "http://localhost:8000/api/leads/intakes/",
+    json.dumps({"name": "Site", "default_source": "web form", "assignee": str(profile.id)}).encode(),
+    {"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+)
+webhook = json.load(urllib.request.urlopen(request))
+print(f"LEAD_WEBHOOK_ID={webhook['id']}\nLEAD_WEBHOOK_KEY={webhook['key']}")
+PY
+docker compose up --detach --wait
+
+inside() { docker compose exec -T contact-intake wget -qO- "$@"; }
+
+echo "--- The app answers on the network Caddy uses"
+inside --header 'Host: crm.riccardozuliani.com' http://crm-frontend:3000/login | grep --quiet '<html'
+
+echo "--- A form request becomes a lead"
+inside --header 'Accept: application/json' \
+  --post-data 'name=Ada+Lovelace&email=ada%40example.com&company=&topic=project&message=Hello&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
+  http://contact-intake:8080/webhook/contact | grep '"ok":true'
+docker compose logs contact-intake | grep '"verified":true'
+docker compose logs contact-intake | grep '"result":"created"'
+
+echo "--- The owner is told by email"
+for _ in $(seq 20); do
+  if docker compose logs crm-worker | grep 'To: smoke@example.com'; then mailed=1; break; fi
+  sleep 1
+done
+[ "${mailed:-}" ]
+
+echo "--- The retention job runs"
+docker compose exec -T crm-retention python /retention.py | grep 'retention: 0 expired'
+echo "All checks passed."
