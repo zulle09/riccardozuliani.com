@@ -1,0 +1,106 @@
+---
+import Icon from './Icon.astro';
+import Sheet from './Sheet.astro';
+import { services } from '../data/profile';
+
+const { intro, items, option } = services;
+const rows = [...items.map((item) => ({ ...item, note: undefined })), option];
+---
+
+<Sheet id="services" label="Features">
+  <p class="intro" data-reveal>{intro}</p>
+  <ul class="rows">
+    {
+      rows.map((service) => (
+        <li class:list={['service', { option: service.note }]} data-reveal>
+          <div class="name">
+            {service.note && <p class="label note">{service.note}</p>}
+            <h3>{service.title}</h3>
+          </div>
+          <div class="detail">
+            <p class="description">{service.description}</p>
+            <p class="example">
+              <span class="label">Example</span>
+              <a class="text-link" href={service.example.href}>
+                <span>{service.example.label}</span>
+                <Icon name="arrow-down" size={16} />
+              </a>
+            </p>
+          </div>
+        </li>
+      ))
+    }
+  </ul>
+</Sheet>
+
+<style>
+  .intro {
+    max-width: 38rem;
+    margin-bottom: var(--space-8);
+    font-size: var(--text-md);
+    text-wrap: pretty;
+  }
+
+  .rows {
+    border-top: 2px solid var(--border-strong);
+    border-bottom: 2px solid var(--border-strong);
+  }
+
+  .service {
+    display: grid;
+    gap: var(--space-3);
+    padding-block: var(--space-6);
+  }
+
+  .service + .service {
+    border-top: 1px solid var(--border);
+  }
+
+  /* The paid extra sits below a dashed rule, apart from the services it can be added to. */
+  .service + .option {
+    border-top: 1px dashed var(--border-strong);
+  }
+
+  .name {
+    display: grid;
+    align-content: start;
+    gap: var(--space-1);
+  }
+
+  .note {
+    color: var(--accent);
+  }
+
+  h3 {
+    font-size: var(--text-lg);
+    font-weight: 600;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .detail {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .description {
+    max-width: 40rem;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+
+  .example {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+  }
+
+  @media (min-width: 48rem) {
+    .service {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+      column-gap: var(--space-8);
+    }
+  }
+</style>

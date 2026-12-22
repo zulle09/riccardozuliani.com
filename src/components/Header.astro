@@ -41,6 +41,7 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
     </nav>
 
     <div class="actions">
+      <a class="contact-link" href={hrefOf('#contact')} data-contact-link>Contact</a>
       <ThemeToggle />
       <button
         class="icon-btn menu-btn"
@@ -126,6 +127,25 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  /* Keeps the contact section one tap away while the nav is folded into the menu. */
+  .contact-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding-inline: var(--space-4);
+    border: 1px solid var(--accent);
+    background: var(--accent);
+    color: var(--on-accent);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    transition: background-color var(--dur-fast) ease;
+  }
+
+  .contact-link:hover {
+    border-color: var(--accent-strong);
+    background: var(--accent-strong);
   }
 
   .menu-btn {
@@ -226,7 +246,7 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
     color: var(--accent);
   }
 
-  @media (min-width: 26rem) {
+  @media (min-width: 30rem) {
     .brand-name {
       display: inline;
       white-space: nowrap;
@@ -234,6 +254,7 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
   }
 
   @media (min-width: 64rem) {
+    .contact-link,
     .menu-btn,
     :global(.js) .menu-btn {
       display: none;
@@ -281,7 +302,7 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
     }
   }
 
-  /* Eight nav items: tighter spacing until there is room, so the brand name stays on one line. */
+  /* Nine nav items: tighter spacing until there is room, so the brand name stays on one line. */
   @media (min-width: 64rem) and (max-width: 79.99rem) {
     .nav a,
     .nav li:last-child a {
@@ -314,6 +335,7 @@ const isCurrentPage = (href: string) => !href.startsWith('#') && Astro.url.pathn
   });
 
   links.forEach((link) => link.addEventListener('click', () => setMenu(false)));
+  document.querySelector('[data-contact-link]')?.addEventListener('click', () => setMenu(false));
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && menuButton?.getAttribute('aria-expanded') === 'true') {

@@ -10,7 +10,7 @@ const section = sectionNumber('projects');
   <ol class="examples">
     {
       projects.map((project, position) => (
-        <li class="example" data-reveal>
+        <li class="example" id={project.id} data-reveal>
           <div class="figure" aria-hidden="true">
             <span class="label ref">{section}.{position + 1}</span>
             <svg class="glyph" viewBox="0 0 64 64" width="56" height="56" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">

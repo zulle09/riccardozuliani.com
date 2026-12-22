@@ -157,6 +157,7 @@ A static site: Astro turns the components into plain HTML and CSS when it builds
 | `/blog/` and `/blog/<article>/` | The blog |
 | `/privacy/` | Only when the form is on |
 | `/contact/sent/`, `/contact/error/` | Results for visitors without JavaScript. Only when the form is on, and hidden from search engines |
+| `/404.html` | Shown for addresses that do not exist |
 | `/rss.xml`, `/sitemap-index.xml` | For feed readers and search engines |
 
 **Content.** Text lives in `src/data/profile.ts`, and the components only display it. It follows the CV, which is kept outside this repository.
@@ -166,6 +167,7 @@ A static site: Astro turns the components into plain HTML and CSS when it builds
 | Section | Label | Component |
 |---|---|---|
 | Opening | Pin diagram and signal plot | `Hero`, `Pinout`, `SignalLine` |
+| Services | Features | `Services` |
 | About | Description | `About` |
 | Experience | Revision history | `Experience` |
 | Projects | Application examples | `Projects` |
@@ -174,7 +176,7 @@ A static site: Astro turns the components into plain HTML and CSS when it builds
 | Partners | Field deployments | `Partners` |
 | Contact | Support resources | `Contact`, `ContactForm` |
 
-The menu, the section numbers and their order come from `navItems` in `profile.ts`.
+The menu, the section numbers and their order come from `navItems` in `profile.ts`. Between Partners and Contact, `LatestPost` shows the newest article, without a number or a place in the menu.
 
 **Themes.** Light is the default and the choice is remembered in the visitor's browser. Components use only the colour variables in `global.css`. If you change one, check that text stays readable in both themes (contrast of at least 4.5:1).
 
@@ -195,7 +197,7 @@ Each article is a Markdown file in `src/content/blog/`. The file name becomes th
 | `draft` | No | `true` keeps the article off the site |
 | `linkedinUrl` | No | Adds a "Discuss on LinkedIn" link |
 
-**To publish from the code,** copy `src/content/blog-template.md` into `src/content/blog/`, write, check it with `npm run dev`, set `draft: false` and push to `main`. The list, the RSS feed, the sitemap and the closing invitation to get in touch update by themselves.
+**To publish from the code,** copy `src/content/blog-template.md` into `src/content/blog/`, write, check it with `npm run dev`, set `draft: false` and push to `main`. The list, the latest article on the home page, the RSS feed, the sitemap and the closing invitation to get in touch update by themselves.
 
 **To publish from the browser,** use the editor at `redazione.riccardozuliani.com` once the home server is running. It is [Sveltia CMS](https://sveltiacms.app/en/docs), a page that saves straight to this repository. See its [guide](deploy/editor/README.md).
 
@@ -380,7 +382,7 @@ What is up to you:
 
 | I want to… | Change |
 |---|---|
-| Edit text, experience, projects, skills or partners | `src/data/profile.ts` |
+| Edit text, services, experience, projects, skills or partners | `src/data/profile.ts` |
 | Publish an article | A file in `src/content/blog/`, or the editor |
 | Replace the CV or the presentation | The PDF in `public/`, with the same file name |
 | Change colours, sizes or spacing | `src/styles/global.css`. A new accent colour also needs a new `public/og-image.png` |

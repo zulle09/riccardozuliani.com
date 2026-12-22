@@ -16,7 +16,16 @@ export interface Highlight {
   text: string;
 }
 
+export interface Service {
+  title: string;
+  description: string;
+  /** Work already on this page that backs the service; `href` is the id of its entry. */
+  example: { label: string; href: string };
+}
+
 export interface ExperienceEntry {
+  /** Anchor for links from the Services section. */
+  id?: string;
   role: string;
   organization: string;
   location: string;
@@ -33,6 +42,8 @@ export interface ProjectLink {
 }
 
 export interface Project {
+  /** Anchor for links from the Services section. */
+  id?: string;
   title: string;
   kicker: string;
   description: string;
@@ -132,7 +143,39 @@ export const applications: string[] = [
   'Food e-commerce',
 ];
 
+export const services: { intro: string; items: Service[]; option: Service & { note: string } } = {
+  intro: 'What I can build for you. Each service points to work I have already done.',
+  items: [
+    {
+      title: 'Web and mobile apps',
+      description:
+        'Custom web apps that also run as iOS and Android apps, with subscriptions, secure sign-in and offline use where the work needs them.',
+      example: { label: 'Training Hub', href: '#freelance' },
+    },
+    {
+      title: 'Automation and internal tools',
+      description:
+        'Quotes, bookings and daily operations in tools your staff can use, connected to the systems you already have.',
+      example: { label: 'The Italian Elixir', href: '#freelance' },
+    },
+    {
+      title: 'Industrial data and anomaly detection',
+      description:
+        'Data collection from machines and sensors, models that flag unusual behaviour, and dashboards that make the results readable.',
+      example: { label: 'NAIS Engineering', href: '#nais' },
+    },
+  ],
+  option: {
+    note: 'Optional, at additional cost',
+    title: 'AI assistant for your documents',
+    description:
+      'An assistant that answers from your manuals, technical sheets and catalogues. It can be added to any of the services above.',
+    example: { label: 'Molino Bertolo', href: '#molino-bertolo' },
+  },
+};
+
 export const navItems: NavItem[] = [
+  { label: 'Services', href: '#services' },
   { label: 'About', href: '#about' },
   { label: 'Experience', href: '#experience' },
   { label: 'Projects', href: '#projects' },
@@ -212,6 +255,16 @@ export const contactResult = {
   backHref: '/#contact',
 } as const;
 
+export const notFound = {
+  label: 'Error 404',
+  title: 'Page not found',
+  body: 'The address may be wrong, or the page may have moved.',
+  links: [
+    { label: 'Go to the home page', href: '/' },
+    { label: 'Read the blog', href: '/blog/' },
+  ],
+} as const;
+
 const privacySections: PolicySection[] = [
   {
     heading: 'Who is responsible',
@@ -277,6 +330,7 @@ export const privacyPolicy = {
 
 export const experience: ExperienceEntry[] = [
   {
+    id: 'freelance',
     role: 'Freelance Software & AI Engineer',
     organization: 'The Italian Elixir (THIE) & Training Hub',
     location: 'Remote',
@@ -302,6 +356,7 @@ export const experience: ExperienceEntry[] = [
     tags: ['TypeScript', 'Flask', 'PostgreSQL', 'htmx', 'PWA', 'Capacitor', 'Stripe'],
   },
   {
+    id: 'nais',
     role: 'Machine Learning Engineer & Researcher',
     organization: 'NAIS Engineering Srl',
     location: 'Bologna, Italy',
@@ -361,6 +416,7 @@ export const projects: Project[] = [
     glyph: 'graph',
   },
   {
+    id: 'molino-bertolo',
     title: 'Molino Bertolo: Website, Shop and AI Assistant',
     kicker: 'Full-stack · RAG agent',
     description:

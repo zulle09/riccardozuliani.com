@@ -28,6 +28,7 @@ check "$site" /Riccardo_Zuliani_CV.pdf '^content-type: application/pdf'
 check "$site" /email/banner.png '^HTTP/1.1 200'
 check "$site" "/$asset" '^cache-control: .*immutable'
 check "$site" /missing '^HTTP/1.1 404'
+check "$site" /missing '^content-type: text/html'
 check "www.$site" '/a?b=1' '^location: https://riccardozuliani.com/a\?b=1'
 check "redazione.$site" / '^HTTP/1.1 200'
 check "redazione.$site" / "^content-security-policy: default-src 'none'; .*connect-src 'self' blob: data: https://api.github.com https://www.githubstatus.com;"
