@@ -51,7 +51,7 @@ What remains, even with all of this:
 
 - **BottleCRM does not update itself.** It changes only when you follow the update steps in the CRM guide, so check for a new version about once a month.
 - **The weekly rebuild can stop.** It brings Caddy's fixes to the PC, but GitHub turns off scheduled workflows in a public repository after 60 days without activity. In the same monthly check, open Actions → "Build home server image" on GitHub: if it is disabled, enable it and press "Run workflow". Do the same for "Check the contact form", which emails you when the form is off.
-- **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
+- **A stolen GitHub login or token** can change the site and the Caddy routes, because both are in the image that updates by itself. A changed route could show the CRM's sign-in page on the public domain without Cloudflare Access in front, leaving only BottleCRM's own sign-in, which accepts only `info@`. It could also change the scripts in this folder, which run as root on the PC, so read the changes before applying them ("Everyday use" shows how).
 - **A flaw in BottleCRM or in the form service** could expose the contacts stored in the CRM. At worst, one in BottleCRM also exposes the `info@` mailbox, because the CRM sends its emails from there and writes in its calendar. Neither opens the way to the home network.
 - **A flaw in Docker or in the Linux kernel** could let someone out of a container and onto the PC. Automatic updates shorten that window, but do not remove it.
 - **Someone who takes the PC** cannot open the CRM's storage, but can read the rest of the disk, including the keys of Cloudflare and Tailscale. "If the PC is stolen" says how to make them useless.
@@ -218,7 +218,7 @@ The CRM's containers have their own Compose project, connected to the external n
 
 To open the CRM to the outside, in this order:
 
-1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, an **Allow** policy with only your email address. Do this before the next step, because anyone who reaches BottleCRM can sign up. New Cloudflare accounts ask you to sign in here with the Cloudflare account itself, so allow the email address of that account. Zero Trust may ask for a payment method even on the Free plan.
+1. **Zero Trust → Access controls → Applications → Create new application → Self-hosted and private**: hostname `crm.riccardozuliani.com`, an **Allow** policy with only your email address. Do this before the next step, so that strangers never reach BottleCRM. New Cloudflare accounts ask you to sign in here with the Cloudflare account itself, so allow the email address of that account. Zero Trust may ask for a payment method even on the Free plan.
 2. In the tunnel, add the route `crm.riccardozuliani.com` to `http://caddy:80`. In its additional settings, turn on **Protect with Access** and choose the application from step 1, so the PC itself rejects requests that did not come through Access.
 
 The form's address needs nothing else: it uses the main domain's route.

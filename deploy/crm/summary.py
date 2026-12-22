@@ -1,13 +1,14 @@
 """Sends the CRM's weekly summary: new requests, active projects, payments due or late, last backup.
 
 Runs all the time in BottleCRM's own image (the `crm-summary` service) and writes on Monday
-morning, or as soon as the CRM is on again after that. The email goes only to the CRM's
-administrators. `crm-worker` sends it, so this container does not get the mailbox password.
+morning, or as soon as the CRM is on again after that. The email goes only to
+OWNER_EMAIL. `crm-worker` sends it, so this container does not get the mailbox password.
 
 The email stays in the mailbox after the CRM deletes a request, so it names projects and payments
 as you called them, but no sender, contact, message or amount.
 """
 
+import os
 import time
 from datetime import datetime, timedelta
 from html import escape
@@ -18,7 +19,7 @@ import django
 django.setup()
 
 from common.links import frontend_url
-from common.models import Org, Profile
+from common.models import Org
 from common.org_time import org_timezone
 from common.tasks import set_rls_context
 from django.core.cache import cache
@@ -161,14 +162,9 @@ def send_if_time(org):
         return
     if not last < monday <= now:
         return
-    recipients = list(
-        Profile.objects.filter(
-            org=org, role="ADMIN", is_active=True, user__is_active=True
-        ).values_list("user__email", flat=True)
-    )
     subject, text, html = compose(org, last)
     # Waits for the answer, so that a summary that did not leave is tried again.
-    send_email.delay(subject, html, text, recipients=recipients).get(timeout=120)
+    send_email.delay(subject, html, text, recipients=[os.environ["OWNER_EMAIL"]]).get(timeout=120)
     cache.set(key, now, timeout=None)
     print("summary: sent", flush=True)
 

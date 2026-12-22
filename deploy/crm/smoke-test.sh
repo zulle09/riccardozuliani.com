@@ -49,7 +49,7 @@ from common.models import Org, Profile
 from common.serializer import OrgAwareRefreshToken
 from common.tasks import set_rls_context
 
-user = get_user_model().objects.create_user(email="smoke@example.com", password=None)
+user = get_user_model().objects.create_user(email="info@riccardozuliani.com", password=None)
 org = Org.objects.create(name="Smoke test")
 set_rls_context(org.id)
 profile = Profile.objects.create(user=user, org=org, role="ADMIN", is_organization_admin=True)
@@ -108,10 +108,95 @@ docker compose logs contact-intake | grep '"result":"created"'
 
 echo "--- The owner is told by email"
 for _ in $(seq 20); do
-  if docker compose logs crm-worker | grep 'To: smoke@example.com'; then mailed=1; break; fi
+  if docker compose logs crm-worker | grep 'To: info@riccardozuliani.com'; then mailed=1; break; fi
   sleep 1
 done
 [ "${mailed:-}" ]
+
+echo "--- Only the owner can sign in or have an account"
+docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
+import http.client, json, urllib.error, urllib.request
+from datetime import timedelta
+import django
+
+django.setup()
+from common.models import MagicLinkToken, Org, Profile, User
+from common.serializer import OrgAwareRefreshToken
+from common.tasks import set_rls_context
+from django.contrib.auth import BACKEND_SESSION_KEY, HASH_SESSION_KEY, SESSION_KEY
+from django.contrib.auth.hashers import make_password
+from django.contrib.sessions.backends.db import SessionStore
+from django.utils import timezone
+
+OWNER, STRANGER, MEMBER = "info@riccardozuliani.com", "stranger@example.com", "member@example.com"
+
+
+def call(path, body=None, **headers):
+    """The API's status: a GET, or a POST when there is a body."""
+    request = urllib.request.Request(
+        f"http://localhost:8000/api/{path}/",
+        None if body is None else json.dumps(body).encode(),
+        {"Content-Type": "application/json", **headers},
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+
+
+def opens_admin(user):
+    """Whether Django's own pages open with a session `user` already had."""
+    session = SessionStore()
+    session[SESSION_KEY] = str(user.pk)
+    session[BACKEND_SESSION_KEY] = "django.contrib.auth.backends.ModelBackend"
+    session[HASH_SESSION_KEY] = user.get_session_auth_hash()
+    session.create()
+    connection = http.client.HTTPConnection("localhost", 8000)
+    connection.request("GET", "/admin/", headers={"Cookie": f"sessionid={session.session_key}"})
+    return connection.getresponse().status == 200
+
+
+def verify(email, delivery):
+    """Use a link or code for `email` that exists already, as if it had been sent."""
+    row = MagicLinkToken.objects.create(
+        email=email, token=f"{delivery}-{email}", delivery=delivery,
+        code_hash=make_password("123456"), expires_at=timezone.now() + timedelta(minutes=5),
+    )
+    if delivery == "link":
+        return call("auth/magic-link/verify", {"token": row.token})
+    return call("auth/magic-link/verify-code", {"email": email, "code": "123456"})
+
+
+# Accounts made some other way, both allowed into Django's own pages.
+member = User.objects.create_superuser(email=MEMBER, password="member-password")
+owner = User.objects.get(email=OWNER)
+owner.is_staff = owner.is_superuser = True
+owner.save()
+
+for delivery in ("link", "code"):
+    request = {"email": STRANGER, "delivery": delivery}
+    assert call("auth/magic-link/request", request) == 403
+    assert not MagicLinkToken.objects.filter(email=STRANGER, delivery=delivery).exists()
+    assert verify(STRANGER, delivery) == 403
+    assert verify(MEMBER, delivery) == 403
+    assert call("auth/magic-link/request", {"email": OWNER.title(), "delivery": delivery}) == 200
+    assert verify(OWNER, delivery) == 200
+
+org = Org.objects.get(name="Smoke test")
+set_rls_context(org.id)
+Profile.objects.create(user=member, org=org, role="ADMIN", is_organization_admin=True)
+for user, status in ((member, 403), (owner, 200)):
+    profile = Profile.objects.get(user=user)
+    token = OrgAwareRefreshToken.for_user_and_org(user, org, profile)
+    bearer = {"Authorization": f"Bearer {token.access_token}"}
+    assert call("leads", **bearer) == status
+    assert call("auth/refresh-token", {"refresh": str(token)}) == status
+    assert opens_admin(user) == (user == owner)
+assert call("users", {"email": STRANGER, "role": "ADMIN"}, **bearer) == 403  # The owner's invitation.
+assert not User.objects.filter(email=STRANGER).exists()
+member.delete()
+PY
 
 echo "--- An unverified request expires after 30 days, whatever its text says"
 inside --header 'Accept: application/json' \
@@ -314,7 +399,7 @@ done
 sleep 65 # Long enough for a second one, which must not leave.
 [ "$(summary_log)" -eq 1 ]
 sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: CRM this week/,/^-------/p')"
-for expected in 'CRM this week: 1 new request, 1 late payment' 'To: smoke@example.com' \
+for expected in 'CRM this week: 1 new request, 1 late payment' 'To: info@riccardozuliani.com' \
   'Job opportunity, ' '1 unverified' 'Hopper: Deposit, was due' 'Hopper: Balance, due'; do
   grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
 done
