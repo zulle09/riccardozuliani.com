@@ -38,6 +38,9 @@ report "containers cannot reach the home network"
 in_container nc -z -w 5 www.cloudflare.com 443
 report "containers can reach the internet"
 
+[[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /)")" == *crypt* ]]
+report "disk encrypted"
+
 [ "$(systemctl is-enabled unattended-upgrades)" = enabled ]
 report "automatic updates on"
 
