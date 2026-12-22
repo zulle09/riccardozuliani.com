@@ -1,0 +1,31 @@
+name: Check the contact form
+
+# The form and the CRM stay off after a restart of the home PC until their storage is unlocked.
+# When this fails, GitHub sends an email.
+on:
+  schedule:
+    - cron: "17 6,12,18 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  form:
+    # Set when the form is turned on.
+    if: vars.PUBLIC_TURNSTILE_SITE_KEY != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the form's service for an answer
+        run: |
+          answer="$(curl --silent --max-time 20 --retry 3 --retry-all-errors --output /dev/null \
+            --write-out '%{http_code} %header{server}' https://riccardozuliani.com/webhook/contact || true)"
+          echo "Answer: $answer"
+          case "$answer" in
+            *GitHub.com) echo "The domain is still on GitHub Pages, which has no form." ;;
+            # The service is up and refuses anything but a sent form.
+            405*) echo "The form works." ;;
+            *)
+              echo "::error::The contact form is off. If the PC has restarted: ssh user@casa, then sudo /opt/riccardozuliani/deploy/crm/unlock.sh"
+              exit 1
+              ;;
+          esac

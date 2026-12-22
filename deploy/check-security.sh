@@ -39,8 +39,15 @@ report "containers cannot reach the home network"
 in_container nc -z -w 5 www.cloudflare.com 443
 report "containers can reach the internet"
 
-[[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /)" 2>/dev/null)" == *crypt* ]]
-report "disk encrypted"
+if [ ! -L crm/.env ]; then
+  echo "-       CRM not installed yet"
+elif ! mountpoint -q /srv/crm; then
+  echo "-       CRM and form off until you run: sudo $PWD/crm/unlock.sh"
+else
+  [[ "$(lsblk -nso TYPE "$(findmnt -no SOURCE /srv/crm)" 2>/dev/null)" == *crypt* ]] &&
+    [ -z "$(swapon --show)" ]
+  report "CRM data encrypted"
+fi
 
 [ "$(systemctl is-enabled unattended-upgrades)" = enabled ]
 report "automatic updates on"

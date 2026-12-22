@@ -1,17 +1,37 @@
-#!/bin/sh
-# Writes .env with freshly generated secrets. The lines left empty are explained in README.md.
-set -e
+#!/usr/bin/env bash
+# Writes .env with freshly generated secrets and the mailbox password in its own file, both on the
+# encrypted storage. The lines left empty are explained in README.md.
+set -euo pipefail
+cd "$(dirname "$(readlink -f "$0")")"
 
-cd "$(dirname "$0")"
-if [ -e .env ]; then
-    echo ".env already exists. New secrets would lock you out of the existing database, so it was left alone." >&2
+# CRM_DATA is only for smoke-test.sh, which has no encrypted storage.
+data="${CRM_DATA:-/srv/crm}"
+if [ -z "${CRM_DATA:-}" ] && ! mountpoint --quiet "$data"; then
+    echo "The encrypted storage is not open. First time: sudo ./create-storage.sh. Later: sudo ./unlock.sh" >&2
+    exit 1
+fi
+if [ -e "$data/.env" ]; then
+    echo "$data/.env already exists. New secrets would lock you out of the existing database, so it was left alone." >&2
+    exit 1
+fi
+
+echo "Paste the app password of the mailbox the CRM sends from (it stays hidden):"
+IFS= read -rs mail_password
+if [ -z "$mail_password" ]; then
+    echo "No password entered." >&2
     exit 1
 fi
 
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 umask 077
-cat > .env <<EOF
+mkdir -p "$data"/{postgres,redis,media,outbox,schedule}
+# Open to the containers that do not run as root. The folder above keeps everyone else out.
+chmod 777 "$data/schedule"
+printf '%s' "$mail_password" > "$data/email-password"
+chmod 644 "$data/email-password"
+
+cat > "$data/.env" <<EOF
 APP_DOMAIN=crm.riccardozuliani.com
 # Not published. BottleCRM shows it in some links; only its mobile app would need it.
 API_DOMAIN=crm-api.riccardozuliani.com
@@ -24,15 +44,13 @@ DBPASSWORD=$(secret)
 POSTGRES_PASSWORD=$(secret)
 
 # Email: BottleCRM signs you in with an emailed link, so nobody gets in until this works.
-# Use an app password (Hostinger: Emails, Mailboxes, Options, Third-party app passwords), not the
-# mailbox's own password. It still opens the whole mailbox, but it can be deleted on its own.
-# Put it in single quotes: a bare \$ or # would cut it.
+# The password is not here but in email-password, next to this file: Docker keeps a copy of these
+# settings outside the encrypted storage.
 EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
 EMAIL_HOST=smtp.hostinger.com
 EMAIL_PORT=465
 EMAIL_USE_SSL=True
 EMAIL_HOST_USER=info@riccardozuliani.com
-EMAIL_HOST_PASSWORD=
 DEFAULT_FROM_EMAIL=info@riccardozuliani.com
 
 # From the CRM: Settings, Lead capture, New webhook.
@@ -42,4 +60,5 @@ LEAD_WEBHOOK_KEY=
 # From Cloudflare: Turnstile, the site's widget, secret key.
 TURNSTILE_SECRET_KEY=
 EOF
-echo "Wrote $(pwd)/.env"
+ln -sfn "$data/.env" .env
+echo "Wrote $data/.env"

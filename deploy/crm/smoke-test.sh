@@ -5,24 +5,28 @@
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
-if [ -e .env ]; then
-  echo ".env exists: this looks like a real installation, not running." >&2
+if [ -L .env ] || [ -e /srv/crm ]; then
+  echo "This looks like a real installation, not running." >&2
   exit 1
 fi
+CRM_DATA="$(mktemp -d)" # An ordinary folder in place of the encrypted storage.
+export CRM_DATA
 finish() {
   status=$?
   if [ "$status" -ne 0 ]; then docker compose ps; docker compose logs --tail 40; fi
   docker compose down --volumes --timeout 5
-  rm -f .env
+  # The containers' files belong to other users.
+  docker run --rm --volume "$CRM_DATA:/data" redis:7-alpine find /data -mindepth 1 -delete
+  rm -rf .env "$CRM_DATA"
 }
 trap finish EXIT
 
-./create-env.sh
+mail_password="mailbox \$1 #2'"
+./create-env.sh <<<"$mail_password"
 # Cloudflare's test key: every token passes. Emails go to the worker's log.
-sed -i \
+sed -i --follow-symlinks \
   -e 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA/' \
-  -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' \
-  -e "s/^EMAIL_HOST_PASSWORD=.*/EMAIL_HOST_PASSWORD='mailbox \$1 #2'/" .env
+  -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' .env
 docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
 docker compose up --detach --build --wait
 
@@ -71,9 +75,17 @@ done
 
 echo "--- Only the worker, which sends the emails, knows the mailbox password"
 for service in $(docker compose config --services); do
-  password=$(docker compose exec -T "$service" printenv EMAIL_HOST_PASSWORD || true)
-  if [ "$service" = crm-worker ]; then expected='mailbox $1 #2'; else expected=; fi
-  [ "$password" = "$expected" ] || { echo "wrong mailbox password in $service" >&2; exit 1; }
+  container=$(docker compose ps --quiet "$service")
+  password=$(docker compose exec -T "$service" cat /proc/1/environ | tr '\0' '\n' | sed -n 's/^EMAIL_HOST_PASSWORD=//p')
+  file=$(docker compose exec -T "$service" cat /run/secrets/email-password 2>/dev/null || true)
+  if [ "$service" = crm-worker ]; then expected=$mail_password; else expected=; fi
+  [ "$password" = "$expected" ] && [ "$file" = "$expected" ] ||
+    { echo "wrong mailbox password in $service" >&2; exit 1; }
+  # Docker saves what "inspect" shows on the plain disk.
+  if [[ "$(docker inspect "$container")" == *"mailbox "* ]]; then
+    echo "Docker saves the mailbox password of $service" >&2
+    exit 1
+  fi
 done
 
 echo "--- A form request becomes a lead"
