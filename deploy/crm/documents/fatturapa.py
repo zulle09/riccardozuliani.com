@@ -39,7 +39,7 @@ ET.register_namespace("p", NAMESPACE)
 
 def is_vat_number(code):
     """Whether the last digit of a partita IVA fits the others."""
-    if not re.fullmatch(r"\d{11}", code) or code == "0" * 11:
+    if not re.fullmatch(r"[0-9]{11}", code) or code == "0" * 11:
         return False
     digits = [int(c) * (1 + i % 2) for i, c in enumerate(code)]
     return sum(d - 9 if d > 9 else d for d in digits) % 10 == 0
@@ -56,7 +56,7 @@ def is_fiscal_code(code):
 
 def is_iban(iban):
     moved = iban[4:] + iban[:4]
-    return bool(re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban)) and (
+    return bool(re.fullmatch(r"[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}", iban)) and (
         int("".join(str(int(c, 36)) for c in moved)) % 97 == 1
     )
 
@@ -167,7 +167,7 @@ def problems(invoice):
             here,
         ),
         (
-            not re.fullmatch(r"(?=.*\d)[ -~]{1,20}", invoice.invoice_number)
+            not re.fullmatch(r"(?=.*[0-9])[ -~]{1,20}", invoice.invoice_number)
             or invoice.invoice_number.startswith(DRAFT),
             "La fattura non ha ancora un numero definitivo: confermalo qui sotto.",
             here,
@@ -190,7 +190,7 @@ def problems(invoice):
 def address_gaps(place):
     return [
         (not plain(place.address_line or "", 60), "manca la via."),
-        (not re.fullmatch(r"\d{5}", (place.postcode or "").strip()), "il CAP ha 5 cifre."),
+        (not re.fullmatch(r"[0-9]{5}", (place.postcode or "").strip()), "il CAP ha 5 cifre."),
         (not plain(place.city or "", 60), "manca il comune."),
         (
             not re.fullmatch(r"[A-Za-z]{2}", (place.state or "").strip()),
