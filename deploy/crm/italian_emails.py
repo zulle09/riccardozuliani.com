@@ -78,6 +78,8 @@ TEXTS = {
     "View Case": "Apri il ticket",
     # Someone wrote again. The name comes first, in bold.
     "{name} enquired again": "{name} ha scritto di nuovo",
+    "enquired again through web form {form}.": "ha scritto di nuovo tramite il modulo web {form}.",
+    "enquired again through email to {address}.": "ha scritto di nuovo tramite un'email a {address}.",
     "enquired again through {channel}.": "ha scritto di nuovo tramite {channel}.",
     "enquired again.": "ha scritto di nuovo.",
     "They are already a contact, so the new enquiry was added to their contact record.":
@@ -144,22 +146,6 @@ TEXTS = {
     "View Goals": "Vedi gli obiettivi",
 }
 
-# BottleCRM's own list, as italian.json has it.
-SOURCES = {
-    "call": "Chiamata",
-    "existing customer": "Cliente esistente",
-    "public relations": "Pubbliche relazioni",
-    "campaign": "Campagna",
-    "other": "Altro",
-    "web form": "Modulo web",
-    "meta ads": "Meta Ads",
-    "google ads": "Google Ads",
-    "linkedin ads": "LinkedIn Ads",
-    "directory or marketplace": "Elenchi e marketplace",
-    "referral": "Passaparola",
-    "walk-in": "Visita di persona",
-}
-
 PATTERNS = [
     (re.compile(re.sub(r"\\{(\w+)\\}", r"(?P<\1>.+?)", re.escape(english))), italian)
     for english, italian in sorted(TEXTS.items(), key=lambda text: "{" in text[0])
@@ -176,16 +162,14 @@ def translate(text):
 
 
 def translate_html(html):
-    # Where a request came from is the only value to translate. The others are names.
-    html = re.sub(
-        r"(>Source<.*?metadata-value[^>]*>)([^<]+)",
-        lambda text: text[1] + SOURCES.get(text[2].lower(), text[2]),
-        html,
-        count=1,
-        flags=re.DOTALL,
-    )
+    def shown(text):
+        if value := text[1]:  # Such as the name of a client: it stays as it is.
+            # Only the way a request came in is written by BottleCRM: "web form Website".
+            return value.replace(">web form ", ">modulo web ").replace(">email to ", ">email a ")
+        return translate(text[0])
+
     texts = r"(class=\"[^\"]*metadata-value[^\"]*\"[^>]*>[^<]*)|(?<=>)[^<]+"
-    return re.sub(texts, lambda text: text[1] or translate(text[0]), html)
+    return re.sub(texts, shown, html)
 
 
 def translate_email(message):

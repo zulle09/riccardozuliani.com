@@ -136,7 +136,6 @@ for _ in $(seq 20); do
 done
 [ "${mailed:-}" ]
 docker compose logs --no-log-prefix crm-worker | grep '^Subject: Hai un nuovo lead'
-docker compose logs --no-log-prefix crm-worker | grep 'Modulo web' # Where the request came from.
 
 echo "--- Only the owner can sign in or have an account"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
