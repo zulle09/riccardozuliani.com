@@ -376,7 +376,7 @@ if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
 
 echo "--- Quotes: only the owner opens them, and an accepted one makes the project and its invoices"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
-import re, time, urllib.error, urllib.parse, urllib.request, zlib
+import re, urllib.error, urllib.parse, urllib.request, zlib
 from datetime import timedelta
 from decimal import Decimal
 import django
@@ -466,9 +466,7 @@ for method in ("GET", "HEAD", "DELETE", "OPTIONS"):
 try:
     urllib.request.urlopen("http://localhost:8000/direct")
 except urllib.error.HTTPError:
-    time.sleep(1)
-log = open("server.log").read()  # crm-backend's own, with each address it does not know
-assert "/direct" in log and "/inner-" not in log, log[-500:]
+    pass  # Only for crm-backend's log, which is read below.
 
 client = Account.objects.create(name="Àcme Turing", org=org, custom_fields={"tax_id": "P.IVA 01234567890"})
 person = Contact.objects.create(first_name="Alan", last_name="Turing", account=client, org=org)
@@ -523,6 +521,8 @@ InvoiceTemplate.objects.filter(org=org).delete()
 person.delete()
 client.delete()
 PY
+docker compose logs crm-backend | grep '/direct'
+if docker compose logs crm-backend | grep '/inner-'; then exit 1; fi
 retention
 if in_database 'Turing'; then exit 1; fi
 
