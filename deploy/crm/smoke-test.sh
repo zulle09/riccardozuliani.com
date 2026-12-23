@@ -136,6 +136,7 @@ for _ in $(seq 20); do
 done
 [ "${mailed:-}" ]
 docker compose logs --no-log-prefix crm-worker | grep '^Subject: Hai un nuovo lead'
+docker compose logs --no-log-prefix crm-worker | grep 'Modulo web' # Where the request came from.
 
 echo "--- Only the owner can sign in or have an account"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
@@ -329,6 +330,7 @@ from common.tasks import set_rls_context
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from invoices.models import Invoice, InvoiceLineItem, Payment, RecurringInvoice
+from projects.models import Project
 
 org = Org.objects.get(name="Smoke test")
 set_rls_context(org.id)
@@ -339,9 +341,11 @@ PY
 in_crm '
 assert org.default_currency == "EUR" and "deals" in org.modules_off, org.modules_off
 account = Account.objects.create(name="Lamarr", org=org)
-for title, days in [("Deposit", -1), ("Balance", 40)]:
+project = Project.objects.create(name="Balance", account=account, org=org)
+# The second is what "Fattura un importo" on a project makes when the amount has no name.
+for title, of, days in [("Deposit", None, -1), ("Balance, fixed fee", project, 40)]:
     invoice = Invoice.objects.create(
-        invoice_title=title, account=account, org=org, client_email="hedy@example.com",
+        invoice_title=title, account=account, project=of, org=org, client_email="hedy@example.com",
         custom_fields={"due_on": str(today + timedelta(days=days))},
     )
     InvoiceLineItem.objects.create(invoice=invoice, org=org, name=title, quantity=1, unit_price=500)
@@ -359,7 +363,8 @@ calendar_has 3 # One due, and one due and late.
 calendar | jq --exit-status \
   '[.data[].title] | sort == ["Pagamento in ritardo", "Pagamento in scadenza", "Pagamento in scadenza"]' >/dev/null
 calendar | grep "$(date --utc --date '40 days' +%F)T09:00:00" >/dev/null
-if calendar | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
+without_ids() { sed --regexp-extended 's/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}//g'; }
+if calendar | without_ids | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
 in_crm '
 recurring = RecurringInvoice.objects.get(account__name="Lamarr")
 assert (recurring.client_email, recurring.auto_send) == ("", False)
@@ -371,6 +376,8 @@ for invoice in Invoice.objects.filter(account__name="Lamarr"):
             invoice=invoice, amount=500, payment_date=today, payment_method="OTHER", org=org
         )
     else:
+        names = {invoice.invoice_title, *invoice.line_items.values_list("name", flat=True)}
+        assert names == {"Balance, prezzo fisso"}, names
         invoice.custom_fields["delete"] = True
         invoice.save()
 '
@@ -385,7 +392,10 @@ for _ in $(seq 45); do
   if ! in_database 'Deposit' >/dev/null 2>&1; then break; fi
   sleep 2
 done
-in_crm 'Account.objects.get(name="Lamarr").delete()'
+in_crm '
+Project.objects.get(name="Balance").delete()
+Account.objects.get(name="Lamarr").delete()
+'
 retention
 if in_database 'Lamarr'; then exit 1; fi
 if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
@@ -398,8 +408,6 @@ inside --header 'Accept: application/json' \
   --post-data 'name=Bot&email=bot%40example.com&company=&topic=other&message=Buy&website=' \
   http://contact-intake:8080/webhook/contact | grep '"ok":true'
 in_crm '
-from projects.models import Project
-
 project = Project.objects.get(name="Hopper")
 for title, days in [("Deposit", -3), ("Balance", 5), ("Extra", 20)]:
     invoice = Invoice.objects.create(
@@ -427,7 +435,7 @@ for expected in 'MyCRM questa settimana: 1 nuova richiesta, 1 pagamento in ritar
   'Offerta di lavoro, ' '1 non verificata' 'Hopper: Deposit, scaduto' 'Hopper: Balance, scade'; do
   grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
 done
-if grep -E 'Grace|grace@|Secret plan|4321|4,321|Extra' <<<"$sent"; then exit 1; fi
+if without_ids <<<"$sent" | grep -E 'Grace|grace@|Secret plan|4321|4[.,]321|Extra'; then exit 1; fi
 
 echo "--- A calendar token pasted under the old one is refused and stays out of the log"
 printf '%s\n' "$calendar_token" another-calendar-token > "$CRM_DATA/calendar-token"
@@ -476,11 +484,12 @@ grep --quiet 'the 30-day lock rule is missing' "$backup/setup.log" # The stand-i
 if grep --recursive --quiet 'AGE-SECRET-KEY' "$CRM_DATA/backup.conf"; then exit 1; fi
 ./backup.sh
 [ ! -e "$CRM_DATA/backup-work" ]
-summary | grep 'Ultimo backup: '
+days=(lun mar mer gio ven sab dom)
+summary | grep "Ultimo backup: ${days[$(TZ=Europe/Rome date +%u) - 1]} "
 old="crm-$(date --utc --date '80 days ago' +%F)T030000Z.tar.age"
 in_bucket --request PUT --data-binary old "$bucket/$old"
 ./backup.sh
-summary | grep "Nel bucket c'è ancora un backup del"
+summary | grep "Nel bucket c'è ancora un backup di"
 in_bucket --request DELETE "$bucket/$old"
 name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age' | tail -n 1)"
 in_bucket --output "$backup/$name" "$bucket/$name"

@@ -61,12 +61,16 @@
     'td.v2-table-primary, td:first-child > div:not([class]), .v2-avatar, .goal-name, ' +
     '.person-name, .tb-name, .v2-cal-chip-text, .about, .description, .note, .comment';
 
-  const lookUp = (text, { exact, patterns }, again) => {
-    const found = exact.get(text);
-    if (found !== undefined || text.length > 500) return found;
+  const lookUp = (text, { selector, exact, patterns }, isIn, again) => {
+    const isHere = () => !selector || isIn(selector);
+    if (exact.has(text) && isHere()) return exact.get(text);
+    if (text.length > 500) return;
     for (const { test, names, italian, longest } of patterns) {
       const match = text.includes(longest) && test.exec(text);
       if (!match) continue;
+      // Before the parts are translated: repeated for every place, that would take forever on
+      // "name: name: name: ...", and anyone can write that in the contact form.
+      if (!isHere()) return;
       const values = {};
       names.forEach((name, i) => {
         const value = match[i + 1];
@@ -84,16 +88,21 @@
     const again = (text) => {
       for (const scope of scopes) {
         if ((scope.path && !path.startsWith(scope.path)) || (isTyped && !scope.selector)) continue;
-        const found = lookUp(text, scope, again);
-        if (found !== undefined && (!scope.selector || isIn(scope.selector))) return found;
+        const found = lookUp(text, scope, isIn, again);
+        if (found !== undefined) return found;
       }
+      if (text.length > 500) return text;
       // "Draft · due tomorrow", ", last week", "(no account)", "Status:"
       if (text.includes(' · ')) return text.split(' · ').map(again).join(' · ');
       const [, before, inside, after] = /^([·,(+−-]? ?)(.*?)( ?[·,:)]?)$/s.exec(text);
       return before || after ? before + again(inside) + after : text;
     };
     const [, before, text, after] = /^([ \t\r\n]*)(.*?)([ \t\r\n]*)$/s.exec(content);
-    return /[\p{L}\p{Sc}]/u.test(text) ? before + again(text.replace(/[ \t\r\n]+/g, ' ')) + after : content;
+    // BottleCRM's own lines are indented. A message that somebody wrote keeps its lines.
+    if (!/[\p{L}\p{Sc}]/u.test(text) || /\n(?![ \t]{2})/.test(text)) return content;
+    const flat = text.replace(/[ \t\r\n]+/g, ' ');
+    const italian = again(flat);
+    return italian === flat ? content : before + italian + after;
   };
 
   if (typeof document === 'undefined') {
@@ -155,17 +164,46 @@
     subtree: true,
   });
 
-  // BottleCRM reads an amount written as 1234.50 only, and here it shows 1.234,50.
+  // BottleCRM reads an amount written as 1234.50 only, and here it shows 1.234,50. So what is
+  // typed the Italian way is rewritten, also in number fields, where 1.500 would mean one and a half.
+  const toPlain = (text) =>
+    /^-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?$/.test(text) && text.replaceAll('.', '').replace(',', '.');
+  const withDecimals = new WeakSet(); // Number fields where the dot already stands for a comma.
+  const put = (field, value) => {
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  document.addEventListener(
+    'beforeinput',
+    (event) => {
+      const { target: field, data } = event;
+      if (field.type !== 'number') return;
+      if (!field.value && !field.validity.badInput) withDecimals.delete(field);
+      const grouped = /\.\d{3}$/.test(field.value) && !withDecimals.has(field) && toPlain(field.value);
+      if (data === '.' && grouped) {
+        event.preventDefault(); // The second dot of 1.500.000, which browsers drop.
+        put(field, grouped);
+      }
+      if (!data?.includes(',')) return;
+      // Browsers differ on the comma: some drop it, and 12,50 becomes 1250.
+      event.preventDefault();
+      if (data === ',') {
+        if (grouped) field.value = grouped;
+        document.execCommand('insertText', false, '.');
+      } else if (toPlain(data.trim())) {
+        put(field, toPlain(data.trim()));
+      }
+      withDecimals.add(field);
+    },
+    true,
+  );
   document.addEventListener(
     'change',
     ({ target: field }) => {
-      if (field.inputMode !== 'decimal' || field.type === 'number') return;
+      if (field.type === 'number' ? withDecimals.has(field) : field.inputMode !== 'decimal') return;
       const typed = field.value.trim();
-      if (!/^-?([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d+)?$/.test(typed)) return;
-      const plain = typed.replaceAll('.', '').replace(',', '.');
-      if (plain === typed) return;
-      field.value = plain;
-      field.dispatchEvent(new Event('input', { bubbles: true }));
+      const plain = toPlain(typed);
+      if (plain && plain !== typed) put(field, plain);
     },
     true,
   );

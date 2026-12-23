@@ -22,7 +22,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
 | `summary.py` | Emails you the summary on Monday morning |
 | `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
-| `theme.html`, `theme.mjs` | The website's logo and colours and the Light, Auto and Dark switch, added to BottleCRM's pages when it starts |
+| `theme.html`, `theme.mjs` | The website's logo and colours and the switch between light and dark, added to BottleCRM's pages when it starts |
 | `italian.json`, `italian.js` | The Italian texts of the pages, and the script that shows them |
 | `italian_emails.py` | The Italian texts of the emails |
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
@@ -77,7 +77,7 @@ Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-t
 
 1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says.
 2. On the PC, run `sudo ./simplify.sh`. It sets euros and Italian time, and takes seven sections out of the menu: **Pipeline** (deals), **Obiettivi** (goals), **Attività** (tasks), **Ticket**, **Knowledge base**, **Documenti** and **Ore** (time). You can turn any of them on again in the CRM's settings. Do this before you create projects: the CRM starts in dollars, and a project's currency can't change once it has invoices.
-3. **Impostazioni → Raccolta lead → Nuovo webhook**: name `Website`, **I lead arrivano da** on **Qualsiasi strumento**, **Registra l'origine come** on **Modulo web**. The CRM shows the address and the key only once.
+3. **Impostazioni → Raccolta lead → Nuovo webhook**: name `Website`, **I lead arrivano da** on **Qualsiasi strumento che invia JSON o un modulo**, **Registra l'origine come** on **Modulo web**. The CRM shows the address and the key only once.
 4. On the webhook's page, choose yourself under **Responsabile di ogni nuovo lead**. Without an owner the leads arrive but you get no email.
 5. In `.env`, fill in `LEAD_WEBHOOK_ID` (the code in the address, between `/leads/` and the final `/`) and `LEAD_WEBHOOK_KEY` (the key), then run `sudo docker compose up -d`.
 
@@ -114,7 +114,7 @@ The script makes the first backup right away. Check that you see it in the bucke
 
 Only `info@riccardozuliani.com`, the address in `OWNER_EMAIL` in `.env`. BottleCRM alone would give an account to anyone who asks for a sign-in link. Here it refuses every other address, also with Google or an invitation from the CRM's settings: no email goes out and no account is created. This holds even if Cloudflare Access is set up wrong.
 
-The sign-in page answers a refused address with the same "check your email" message, so it does not reveal which address is right.
+The sign-in page answers a refused address with the same "Controlla la tua email" message, so it does not reveal which address is right.
 
 ## How requests arrive
 
@@ -137,9 +137,9 @@ For a client who did not use the form, start from **Clienti → Nuovo cliente** 
 
 In the CRM a payment is an "invoice" (*fattura*). Think of it as a line in your list of expected payments: nobody receives it.
 
-1. On the project, press **Fattura un importo** for each payment you agreed, such as a deposit and a balance. Type an amount or a percentage of the fee.
+1. On the project, press **Fattura un importo** for each payment you agreed, such as a deposit and a balance. Type an amount or a percentage of the fee, the Italian way: `1.500` or `1234,50`.
 2. It falls due after 30 days. For another date, open it, press **Modifica campi** and change **Scadenza**.
-3. When the money arrives, press **Registra** on its page. For part of it, type the amount first, the Italian way: `1.234,50`.
+3. When the money arrives, press **Registra** on its page. For part of it, type the amount first.
 
 The **Fatture** page shows what is late, due and paid. The project's **Fatture** tab shows how much of the fee is covered.
 
@@ -231,7 +231,7 @@ The storage protects a PC that is off. While the CRM runs it is open, like on an
 **What is not.** Clients and the emails you exchange with people are yours to delete. If someone asks you to erase their data, delete in this order:
 
 1. the payments, as in [Payments](#payments): a client who still has one can't be deleted;
-2. the project, the contact, the account and the lead;
+2. the project, the contact, the client and the lead;
 3. the emails, including Monday summaries that name their project.
 
 Their data stays in the encrypted backups until these expire, at most 60 days later, as the privacy notice says. If you restore a backup in the meantime, delete them again.
@@ -290,14 +290,19 @@ BottleCRM exists in English only. Its code is not changed: a script in every pag
 **What stays in English:**
 
 - the files you export and the column names of the ones you import;
-- the pages and emails meant for clients (their portal, surveys, the public help center), which you don't use;
+- the emails meant for clients, and part of the pages meant for them (their portal, surveys, the public help center), which you don't use;
 - BottleCRM's app for phones. Use the website on the phone instead: it is in Italian too;
 - a text that is not in `italian.json`, for example after an update of BottleCRM.
 
-**To correct or add a text**, copy the English exactly as you see it into `italian.json`, with its Italian:
+**To correct a text**, find its line in `italian.json` and change the Italian. **To add one**, write a new line inside the `"*"` block, which holds for the whole CRM:
 
 ```json
-"*": { "Owner": "Responsabile", "{n} days late": "{n} giorni di ritardo" }
+"{n} days late": "{n} giorni di ritardo",
 ```
 
-`"*"` holds for the whole CRM. A text that needs another word in one place goes under that page's address, a CSS selector, or both, such as `"/invoices .v2-pill"`; the longest one wins. `{n}` stands for a number, `{t}` for a text that is translated in turn, and any other name, such as `{name}`, for something to leave as it is. Then [apply the change](#daily-use).
+- Copy the English as it is in the page's code (right click, **Inspect**): titles in capitals are often written normally there. A sentence interrupted by a link or by bold text needs a line for each piece.
+- `{n}` stands for a number, `{t}` for a text that is translated in turn, and any other name, such as `{name}`, for something to leave as it is. Two of a kind are `{n1}` and `{n2}`.
+- A text that needs another word in one place goes in the block of that page's address, of a CSS selector, or of both, such as `"/invoices .v2-pill"`. The longest one wins. Where the CRM shows names and notes, such as the title of a page, only the blocks with a selector count, so that a project called "Support" keeps its name.
+- The texts of the emails are in the `TEXTS` list of `italian_emails.py`. There, every name in braces is kept as it is, and each can appear only once in a text.
+
+The tests of the pull request find a line written twice or a part in braces that is missing. Then [apply the change](#daily-use).

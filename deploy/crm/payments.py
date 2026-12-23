@@ -72,6 +72,17 @@ def open_invoices(org):
     return Invoice.objects.filter(org=org).exclude(status__in=CLOSED)
 
 
+def name_in_italian(invoice, new):
+    """BottleCRM calls an amount "Website, fixed fee" when you give it no name. Clients read it."""
+    project = invoice.project.name if invoice.project else None
+    if project and invoice.invoice_title == f"{project}, fixed fee"[:100]:
+        name = f"{project[:86]}, prezzo fisso"
+        new["invoice_title"] = name
+        invoice.line_items.filter(name__startswith=f"{project}, fixed").update(
+            name=name, description=name
+        )
+
+
 def update_invoices(org):
     """Open the drafts, apply the two extra fields. Nothing here emails anyone."""
     Invoice.objects.filter(org=org, custom_fields__delete=True).delete()
@@ -87,6 +98,7 @@ def update_invoices(org):
             if invoice is None:
                 continue
             new = {}
+            name_in_italian(invoice, new)
             if invoice.status == "Draft" and invoice.total_amount > 0:
                 new |= {"status": "Sent", "sent_at": invoice.sent_at or timezone.now()}
             # BottleCRM would remind clients by email, with a link that Access keeps closed to them.

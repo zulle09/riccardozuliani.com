@@ -35,7 +35,8 @@ translation.activate("it")  # For the names of days and months.
 
 SEND_HOUR = 7
 WEEK = timedelta(days=7)
-# Both are set by contact-intake, and retention.py looks for them too.
+# All set by contact-intake, and retention.py looks for the last two as well.
+TOPICS = {"Nuovo progetto", "Offerta di lavoro", "Altro"}
 UNVERIFIED_PREFIX = "[Non verificata] "
 VERIFIED_LINE = r"\nVerificata: sì\nRicevuta: [^\n]*$"
 BACKUPS = Path("/backups")  # backup.sh writes two dates here.
@@ -69,8 +70,9 @@ def requests_section(org, since):
             unverified += 1
             continue
         title = title.removeprefix(UNVERIFIED_PREFIX)
-        # The site's requests are titled with their topic. Others may be titled with a name.
-        topic = title if lead.external_source.startswith("intake:") else "Aggiunta a mano"
+        # You may have given it another title, such as the sender's name.
+        from_site = lead.external_source.startswith("intake:")
+        topic = title if title in TOPICS else "Dal sito" if from_site else "Aggiunta a mano"
         received = day(timezone.localtime(lead.received))
         lines.append((f"{topic}, {received}", f"/leads/{lead.pk}"))
     count = len(lines)
@@ -123,7 +125,7 @@ def backup_line():
         return False, f"L'ultimo backup è di {day(when)}. Il backup notturno non funziona."
     if timezone.localdate() - oldest > BACKUP_TOO_OLD:
         return False, (
-            f"Nel bucket c'è ancora un backup del {format_date(oldest, 'j F Y').lower()}. La regola "
+            f"Nel bucket c'è ancora un backup di {format_date(oldest, 'l j F Y').lower()}. La regola "
             "che li elimina dopo 60 giorni manca o non funziona: controllala su Cloudflare."
         )
     return True, f"Ultimo backup: {day(when)} alle {when:%H:%M}."

@@ -6,6 +6,7 @@ out. A text that is not in the list below, such as one an update changed, stays 
 email to anyone else leaves exactly as it was written.
 """
 
+import logging
 import os
 import re
 
@@ -143,6 +144,22 @@ TEXTS = {
     "View Goals": "Vedi gli obiettivi",
 }
 
+# BottleCRM's own list, as italian.json has it.
+SOURCES = {
+    "call": "Chiamata",
+    "existing customer": "Cliente esistente",
+    "public relations": "Pubbliche relazioni",
+    "campaign": "Campagna",
+    "other": "Altro",
+    "web form": "Modulo web",
+    "meta ads": "Meta Ads",
+    "google ads": "Google Ads",
+    "linkedin ads": "LinkedIn Ads",
+    "directory or marketplace": "Elenchi e marketplace",
+    "referral": "Passaparola",
+    "walk-in": "Visita di persona",
+}
+
 PATTERNS = [
     (re.compile(re.sub(r"\\{(\w+)\\}", r"(?P<\1>.+?)", re.escape(english))), italian)
     for english, italian in sorted(TEXTS.items(), key=lambda text: "{" in text[0])
@@ -155,11 +172,20 @@ def translate(text):
     for pattern, italian in PATTERNS:
         if match := pattern.fullmatch(words):
             return text.replace(text.strip(), italian.format(**match.groupdict()))
-    return text.replace("BottleCRM", "MyCRM")
+    return re.sub(r"(?<![/\w.-])BottleCRM\b", "MyCRM", text)  # Not inside an address.
 
 
 def translate_html(html):
-    return re.sub(r"(?<=>)[^<]+", lambda text: translate(text[0]), html)
+    # Where a request came from is the only value to translate. The others are names.
+    html = re.sub(
+        r"(>Source<.*?metadata-value[^>]*>)([^<]+)",
+        lambda text: text[1] + SOURCES.get(text[2].lower(), text[2]),
+        html,
+        count=1,
+        flags=re.DOTALL,
+    )
+    texts = r"(class=\"[^\"]*metadata-value[^\"]*\"[^>]*>[^<]*)|(?<=>)[^<]+"
+    return re.sub(texts, lambda text: text[1] or translate(text[0]), html)
 
 
 def translate_email(message):
@@ -179,8 +205,14 @@ class ItalianEmails(import_string(MAILERS["default"]["BACKEND"])):
 
     def send_messages(self, email_messages):
         for message in email_messages:
-            if [address.lower() for address in message.recipients()] == [OWNER_EMAIL]:
+            to_owner = [address.lower() for address in message.recipients()] == [OWNER_EMAIL]
+            # summary.py writes in Italian, and a project can be called "Target".
+            if not to_owner or message.subject.startswith("MyCRM questa settimana"):
+                continue
+            try:
                 translate_email(message)
+            except Exception:  # In English it is still useful: it can be the sign-in link.
+                logging.getLogger(__name__).exception("email not translated")
         return super().send_messages(email_messages)
 
 
