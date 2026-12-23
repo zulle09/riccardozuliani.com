@@ -31,9 +31,9 @@ if errors:
 
 # BottleCRM can neither move an invoice's due date nor delete an invoice. payments.py does both,
 # when it finds these filled in on the invoice's page.
-fields = [("due_on", "Due date", "date"), ("delete", "Delete this payment", "checkbox")]
+fields = [("due_on", "Scadenza", "date"), ("delete", "Elimina questa fattura", "checkbox")]
 for order, (key, label, kind) in enumerate(fields):
-    CustomFieldDefinition.objects.get_or_create(
+    CustomFieldDefinition.objects.update_or_create(
         org=org,
         target_model="Invoice",
         key=key,

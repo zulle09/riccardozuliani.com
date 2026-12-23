@@ -4,7 +4,7 @@ Runs once a day in BottleCRM's own image (the `crm-retention` service). Only lea
 website's lead webhook are deleted. What BottleCRM leaves behind is cleared for every deleted
 lead, client, deal, project, task and invoice, also the ones deleted by hand. The periods must
 match `privacySections` in src/data/profile.ts and deploy/contact-intake/server.mjs, which also
-sets the title prefix and the "Verified" and "Received" lines.
+sets the title prefix and the "Verificata" and "Ricevuta" lines.
 """
 
 import os
@@ -37,7 +37,7 @@ from opportunity.models import Opportunity
 from projects.models import Project
 from tasks.models import Task
 
-UNVERIFIED_PREFIX = "[Unverified] "
+UNVERIFIED_PREFIX = "[Non verificata] "
 UNVERIFIED_DAYS = 30
 REQUEST_DAYS = 730
 
@@ -122,7 +122,7 @@ def main():
     # unverified can hold a verified request.
     # The text ends with the lines contact-intake adds; anything above them is the sender's own.
     has_verified = website.filter(
-        interactions__body__regex=r"\nVerified: yes\nReceived: [^\n]*$"
+        interactions__body__regex=r"\nVerificata: sì\nRicevuta: [^\n]*$"
     )
     expired = website.filter(old) | website.filter(unverified).exclude(
         pk__in=has_verified.values("pk")

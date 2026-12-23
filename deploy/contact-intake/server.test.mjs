@@ -84,10 +84,10 @@ test('a request becomes a lead in the CRM and leaves the outbox', async () => {
   assert.equal(body.last_name, 'Lovelace King');
   assert.equal(body.email, 'ada@example.com');
   assert.equal(body.company_name, 'Analytical Engines');
-  assert.equal(body.title, 'New project');
+  assert.equal(body.title, 'Nuovo progetto');
   assert.equal(body.description, 'Hello\nworld');
-  assert.equal(body.Verified, 'yes');
-  assert.deepEqual(Object.keys(body).slice(-2), ['Verified', 'Received']);
+  assert.equal(body.Verificata, 'sì');
+  assert.deepEqual(Object.keys(body).slice(-2), ['Verificata', 'Ricevuta']);
   assert.match(body.external_id, /^[0-9a-f-]{36}$/);
   assert.deepEqual(await readdir(outboxDir), []);
 });
@@ -103,7 +103,7 @@ test('without JavaScript the visitor lands on the result pages', async () => {
 test('a request without a valid Turnstile token is kept, marked as unverified', async () => {
   await send({ 'cf-turnstile-response': '' });
   await send({ 'cf-turnstile-response': 'bad-token' });
-  assert.deepEqual(crm.requests.map(({ body }) => body.title), ['[Unverified] New project', '[Unverified] New project']);
+  assert.deepEqual(crm.requests.map(({ body }) => body.title), ['[Non verificata] Nuovo progetto', '[Non verificata] Nuovo progetto']);
   assert.equal(turnstile.requests.length, 1);
 });
 

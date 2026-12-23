@@ -24,17 +24,20 @@ from common.org_time import org_timezone
 from common.tasks import set_rls_context
 from django.core.cache import cache
 from django.db.models.functions import Coalesce
-from django.utils import timezone
+from django.utils import timezone, translation
+from django.utils.dateformat import format as format_date
 from invoices.models import Invoice
 from leads.models import Lead
 from leads.tasks import send_email
 from projects.models import Project
 
+translation.activate("it")  # For the names of days and months.
+
 SEND_HOUR = 7
 WEEK = timedelta(days=7)
 # Both are set by contact-intake, and retention.py looks for them too.
-UNVERIFIED_PREFIX = "[Unverified] "
-VERIFIED_LINE = r"\nVerified: yes\nReceived: [^\n]*$"
+UNVERIFIED_PREFIX = "[Non verificata] "
+VERIFIED_LINE = r"\nVerificata: sì\nRicevuta: [^\n]*$"
 BACKUPS = Path("/backups")  # backup.sh writes two dates here.
 BACKUP_LATE = timedelta(hours=36)
 # The bucket deletes backups after 60 days, and the privacy notice promises 90.
@@ -42,7 +45,8 @@ BACKUP_TOO_OLD = timedelta(days=70)
 
 
 def day(value):
-    return f"{value:%a} {value.day} {value:%b}"
+    """gio 24 dic"""
+    return format_date(value, "D j M").lower()
 
 
 def requests_section(org, since):
@@ -66,12 +70,13 @@ def requests_section(org, since):
             continue
         title = title.removeprefix(UNVERIFIED_PREFIX)
         # The site's requests are titled with their topic. Others may be titled with a name.
-        topic = title if lead.external_source.startswith("intake:") else "Added by hand"
+        topic = title if lead.external_source.startswith("intake:") else "Aggiunta a mano"
         received = day(timezone.localtime(lead.received))
         lines.append((f"{topic}, {received}", f"/leads/{lead.pk}"))
     count = len(lines)
     if unverified:
-        lines.append((f"{unverified} unverified, often spam", "/leads"))
+        kind = "non verificata" if unverified == 1 else "non verificate"
+        lines.append((f"{unverified} {kind}, spesso spam", "/leads"))
     return count, lines
 
 
@@ -79,7 +84,7 @@ def projects_section(org):
     projects = Project.objects.filter(org=org, status="active").order_by("due_date", "name")
     return [
         (
-            project.name + (f", due {day(project.due_date)}" if project.due_date else ""),
+            project.name + (f", scadenza {day(project.due_date)}" if project.due_date else ""),
             f"/projects/{project.pk}",
         )
         for project in projects
@@ -101,7 +106,7 @@ def payments_sections(org):
         if invoice.project and invoice.project.name not in name:
             name = f"{invoice.project.name}: {name}"
         is_late = invoice.due_date < today
-        line = f"{name}, {'was ' if is_late else ''}due {day(invoice.due_date)}"
+        line = f"{name}, {'scaduto' if is_late else 'scade'} {day(invoice.due_date)}"
         (late if is_late else due).append((line, f"/invoices/{invoice.pk}"))
     return late, due
 
@@ -112,16 +117,16 @@ def backup_line():
         last = datetime.fromisoformat((BACKUPS / "last").read_text().strip())
         oldest = date.fromisoformat((BACKUPS / "oldest").read_text().strip())
     except (OSError, ValueError):
-        return False, "No backup has been made yet."
+        return False, "Non è ancora stato fatto nessun backup."
     when = timezone.localtime(last)
     if timezone.now() - last > BACKUP_LATE:
-        return False, f"The last backup is from {day(when)}. The nightly backup is not working."
+        return False, f"L'ultimo backup è di {day(when)}. Il backup notturno non funziona."
     if timezone.localdate() - oldest > BACKUP_TOO_OLD:
         return False, (
-            f"The bucket still holds a backup from {oldest:%d %b %Y}. Its rule that deletes them "
-            "after 60 days is missing or not working: check it in Cloudflare."
+            f"Nel bucket c'è ancora un backup del {format_date(oldest, 'j F Y').lower()}. La regola "
+            "che li elimina dopo 60 giorni manca o non funziona: controllala su Cloudflare."
         )
-    return True, f"Last backup: {day(when)} at {when:%H:%M}."
+    return True, f"Ultimo backup: {day(when)} alle {when:%H:%M}."
 
 
 def compose(org, since):
@@ -130,28 +135,28 @@ def compose(org, since):
     late, due = payments_sections(org)
     backed_up, backup = backup_line()
     sections = [
-        ("New requests", requests),
-        ("Payments late", late),
-        ("Payments due in the next 7 days", due),
-        ("Active projects", projects_section(org)),
+        ("Nuove richieste", requests, "Nessuna."),
+        ("Pagamenti in ritardo", late, "Nessuno."),
+        ("Pagamenti in scadenza nei prossimi 7 giorni", due, "Nessuno."),
+        ("Progetti attivi", projects_section(org), "Nessuno."),
     ]
-    counts = [f"{new} new request{'' if new == 1 else 's'}"]
+    counts = [f"{new} {'nuova richiesta' if new == 1 else 'nuove richieste'}"]
     if late:
-        counts.append(f"{len(late)} late payment{'' if len(late) == 1 else 's'}")
+        counts.append(f"{len(late)} {'pagamento' if len(late) == 1 else 'pagamenti'} in ritardo")
     if not backed_up:
-        counts.append("check the backup")
-    subject = f"CRM this week: {', '.join(counts)}"
+        counts.append("controlla il backup")
+    subject = f"MyCRM questa settimana: {', '.join(counts)}"
 
     text, html = [], []
-    for title, lines in sections:
+    for title, lines, none in sections:
         text += [title, *(f"- {line}\n  {frontend_url(path)}" for line, path in lines)]
-        text += [] if lines else ["None."]
+        text += [] if lines else [none]
         text.append("")
         items = "".join(
             f'<li><a href="{escape(frontend_url(path))}">{escape(line)}</a></li>'
             for line, path in lines
         )
-        html.append(f"<h3>{title}</h3>" + (f"<ul>{items}</ul>" if lines else "<p>None.</p>"))
+        html.append(f"<h3>{title}</h3>" + (f"<ul>{items}</ul>" if lines else f"<p>{none}</p>"))
     text += ["Backup", backup]
     html.append(f"<h3>Backup</h3><p>{backup}</p>")
     return subject, "\n".join(text), "".join(html)

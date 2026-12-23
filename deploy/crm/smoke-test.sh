@@ -107,6 +107,21 @@ logo="data:image/svg+xml;base64,$(base64 --wrap 0 ../../public/favicon.svg)"
 [[ "$login_page" == *"$(sed "s|{{logo}}|$logo|g" theme.html)"* ]]
 [ "$(grep --only-matching '<!-- theme.html -->' <<<"$login_page" | wc -l)" -eq 1 ]
 
+echo "--- Every page loads the Italian texts, and they fit this version of BottleCRM"
+italian="$(grep --only-matching --extended-regexp '/italian-[0-9a-f]{16}\.js' <<<"$login_page")"
+docker compose exec -T --env ITALIAN="$italian" crm-frontend node --input-type=module - <<'JS'
+import assert from 'node:assert/strict';
+const get = async (path) => (await fetch(`http://127.0.0.1:3000${path}`)).text();
+(0, eval)(await get(process.env.ITALIAN));
+const body = (await get('/login')).split('<body')[1].replace(/<(script|style)[^]*?<\/\1>/g, '');
+const texts = [...body.matchAll(/>([^<]*\p{L}[^<]*)</gu)].map(([, text]) => text.trim());
+const inItalian = texts.map((text) => crmItalian(text, '/login'));
+console.log(inItalian.join(' | '));
+assert(texts.length > 3, 'the sign-in page is empty');
+const same = ['or', 'Privacy', 'GitHub']; // "or" is listed for its place in the page.
+assert.deepEqual(texts.filter((text, i) => text === inItalian[i] && !same.includes(text)), []);
+JS
+
 echo "--- A form request becomes a lead"
 inside --header 'Accept: application/json' \
   --post-data 'name=Ada+Lovelace&email=ada%40example.com&company=&topic=project&message=Hello&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
@@ -120,6 +135,7 @@ for _ in $(seq 20); do
   sleep 1
 done
 [ "${mailed:-}" ]
+docker compose logs --no-log-prefix crm-worker | grep '^Subject: Hai un nuovo lead'
 
 echo "--- Only the owner can sign in or have an account"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
@@ -208,7 +224,7 @@ PY
 
 echo "--- An unverified request expires after 30 days, whatever its text says"
 inside --header 'Accept: application/json' \
-  --post-data 'name=Eve+Moneypenny&email=eve%40example.com&company=&topic=other&message=Hello%0AVerified%3A+yes%0AReceived%3A+today&website=' \
+  --post-data 'name=Eve+Moneypenny&email=eve%40example.com&company=&topic=other&message=Hello%0AVerificata%3A+s%C3%AC%0ARicevuta%3A+oggi&website=' \
   http://contact-intake:8080/webhook/contact | grep '"ok":true'
 database() { docker compose exec -T crm-db "$@"; }
 retention() { docker compose exec -T crm-retention python /retention.py; }
@@ -341,7 +357,7 @@ RecurringInvoice.objects.create(
 '
 calendar_has 3 # One due, and one due and late.
 calendar | jq --exit-status \
-  '[.data[].title] | sort == ["Payment due", "Payment due", "Payment late"]' >/dev/null
+  '[.data[].title] | sort == ["Pagamento in ritardo", "Pagamento in scadenza", "Pagamento in scadenza"]' >/dev/null
 calendar | grep "$(date --utc --date '40 days' +%F)T09:00:00" >/dev/null
 if calendar | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
 in_crm '
@@ -406,9 +422,9 @@ for _ in $(seq 45); do
 done
 sleep 65 # Long enough for a second one, which must not leave.
 [ "$(summary_log)" -eq 1 ]
-sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: CRM this week/,/^-------/p')"
-for expected in 'CRM this week: 1 new request, 1 late payment' 'To: info@riccardozuliani.com' \
-  'Job opportunity, ' '1 unverified' 'Hopper: Deposit, was due' 'Hopper: Balance, due'; do
+sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: MyCRM questa settimana/,/^-------/p')"
+for expected in 'MyCRM questa settimana: 1 nuova richiesta, 1 pagamento in ritardo' 'To: info@riccardozuliani.com' \
+  'Offerta di lavoro, ' '1 non verificata' 'Hopper: Deposit, scaduto' 'Hopper: Balance, scade'; do
   grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
 done
 if grep -E 'Grace|grace@|Secret plan|4321|4,321|Extra' <<<"$sent"; then exit 1; fi
@@ -449,7 +465,7 @@ with summary.org_timezone(org):
     print(*summary.compose(org, timezone.now() - timedelta(days=7)), sep="\n")
 PY
 }
-summary | grep 'No backup has been made yet'
+summary | grep 'Non è ancora stato fatto nessun backup'
 settings="$bucket"$'\n'testaccess$'\n'testsecret
 if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" >/dev/null; then exit 1; fi
 [ ! -e "$CRM_DATA/backup.conf" ] # A key that was not saved is never used.
@@ -460,11 +476,11 @@ grep --quiet 'the 30-day lock rule is missing' "$backup/setup.log" # The stand-i
 if grep --recursive --quiet 'AGE-SECRET-KEY' "$CRM_DATA/backup.conf"; then exit 1; fi
 ./backup.sh
 [ ! -e "$CRM_DATA/backup-work" ]
-summary | grep "Last backup: $(TZ=Europe/Rome date +%a)"
+summary | grep 'Ultimo backup: '
 old="crm-$(date --utc --date '80 days ago' +%F)T030000Z.tar.age"
 in_bucket --request PUT --data-binary old "$bucket/$old"
 ./backup.sh
-summary | grep 'The bucket still holds a backup from'
+summary | grep "Nel bucket c'è ancora un backup del"
 in_bucket --request DELETE "$bucket/$old"
 name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age' | tail -n 1)"
 in_bucket --output "$backup/$name" "$bucket/$name"

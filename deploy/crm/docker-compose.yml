@@ -63,12 +63,14 @@ services:
   crm-frontend:
     image: ghcr.io/django-crm/bottlecrm-frontend:${BOTTLECRM_VERSION}
     restart: unless-stopped
-    # Adds the website's logo, colours and light/automatic/dark themes, then starts the app as
-    # the image does.
+    # Adds the website's logo, colours and light/automatic/dark themes, and the Italian texts, then
+    # starts the app as the image does.
     command: ["node", "/theme.mjs"]
     volumes:
       - ./theme.mjs:/theme.mjs:ro
       - ./theme.html:/theme.html:ro
+      - ./italian.js:/italian.js:ro
+      - ./italian.json:/italian.json:ro
       - ../../public/favicon.svg:/logo.svg:ro
     environment:
       PUBLIC_DJANGO_API_URL: http://crm-backend:8000
@@ -116,6 +118,13 @@ services:
     # The mailbox password opens the whole mailbox, so only this container, which sends every
     # email, gets it, and from a file: Docker would save a variable on the plain disk.
     # At the info level the log would name the people estimates are sent to.
+    # italian_emails.py is what puts the emails in Italian.
+    environment:
+      <<: *backend-environment
+      DJANGO_SETTINGS_MODULE: italian_emails
+    volumes:
+      - media:/app/media
+      - ./italian_emails.py:/app/italian_emails.py:ro
     command:
       - sh
       - -c

@@ -239,13 +239,13 @@ The service answers `POST /webhook/contact`:
 
 These answers are for requests that ask for JSON, as the form's script does. Browsers without JavaScript are sent to `/contact/sent/` or `/contact/error/` instead.
 
-A request that Turnstile cannot confirm is not lost. It arrives with `[Unverified]` in its title.
+A request that Turnstile cannot confirm is not lost. It arrives with `[Non verificata]` in its title.
 
 The field names, the limits and the address appear both in `contactForm` in `profile.ts` and in `deploy/contact-intake/server.mjs`. Change them together.
 
 ## The CRM
 
-[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
+[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme, and its name there, **MyCRM**. The pages and the emails to Riccardo are in Italian, while the site stays in English: `italian.js` replaces BottleCRM's English texts with those in [`italian.json`](deploy/crm/README.md#the-italian-texts). `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
 
 | Container | Job |
 |---|---|
@@ -407,10 +407,11 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | The form is missing from the site | The build has no `PUBLIC_TURNSTILE_SITE_KEY`, or the domain is still on GitHub Pages |
 | The form shows an error, and GitHub reports that it is off | The PC restarted and the CRM's storage is locked. [Unlock it](deploy/README.md#everyday-use) |
 | Requests arrive but no email does | The webhook in the CRM has [no owner](deploy/crm/README.md#4-connect-the-form), or the mailbox password is wrong |
-| Every request is `[Unverified]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
+| Every request is `[Non verificata]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
 | Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
 | The Monday email warns about the backup | `journalctl -u riccardozuliani-crm-backup` says why. If the R2 token was deleted, [run the setup again](deploy/crm/README.md#6-turn-on-the-backups) |
+| Something in the CRM is in English | BottleCRM changed or added that text. [Add it to the list](deploy/crm/README.md#the-italian-texts) |
 | You cannot sign in to the CRM | Only `info@` can, and other addresses get no email. The sign-in link comes by email, so check the mailbox password and `crm-worker` |
 | A new article is not online | `draft` is still `true`, or the build failed: look in GitHub's **Actions** |
 | The home PC shows an old version | `WEB_TAG` is still set, or `image.yml` failed |
@@ -432,6 +433,7 @@ The commands for status and logs are in [Everyday use](deploy/README.md#everyday
 | Only the CRM's data is encrypted, not the whole disk | The site and SSH come back by themselves after a restart |
 | CRM email from `info@` | The email plan has a single mailbox. The CRM gets an app password, which can be revoked on its own |
 | BottleCRM, simplified, instead of a CRM made to measure | Less code of our own to look after |
+| Italian added from outside, with a list of texts, instead of a changed copy of BottleCRM | BottleCRM exists in English only, and its published images can still be updated. A text that an update changes shows in English until it is added |
 | Payment dates in a calendar of their own, without names or amounts | The calendar can be on any device, and the details stay in the CRM |
 | CRM backups encrypted for a key the PC does not have, in Cloudflare R2 | They survive the loss of the PC, and neither a thief nor Cloudflare can read them |
 | No sender or amount in the Monday email | Emails outlive the requests that the CRM deletes |
