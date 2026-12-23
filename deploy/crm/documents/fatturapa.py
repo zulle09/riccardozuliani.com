@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from decimal import Decimal
 
 from django.utils import timezone
+from django.utils.crypto import get_random_string
 
 from documents import texts
 from documents.numbers import DRAFT, count
@@ -221,6 +222,12 @@ def address(place):
         "Provincia": place.state.strip().upper(),
         "Nazione": "IT",
     }
+
+
+def file(invoice):
+    """(name, content). The SdI takes each name only once, so every file gets a new one."""
+    code = get_random_string(5, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    return f"IT{seller(invoice.org)['cf']}_{code}.xml", build(invoice, code)
 
 
 def build(invoice, code):

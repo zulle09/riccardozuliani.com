@@ -9,6 +9,8 @@ site form ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──�
                               └─ Turnstile check, copy on disk until the CRM confirms
 you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend ──▶ crm-backend (quotes, PDFs, electronic invoices)
 payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger calendar
+electronic invoice ──▶ crm-einvoices ──▶ your PEC mailbox ──▶ tax agency ──▶ client
+                             ◀──────────── its answers ────────────┘
 every Monday ──▶ crm-summary ──▶ email to you
 every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 ```
@@ -21,6 +23,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `owner_only.py` | Lets only `info@` sign in to BottleCRM |
 | `documents/`, `quotes.mjs` | Your quotes, in place of BottleCRM's Estimates, the PDF of quotes and invoices, and the electronic invoice (`documents/fatturapa.py`) |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
+| `einvoices.py` | Sends the electronic invoices from your certified mailbox (PEC) and reads the tax agency's answers |
 | `summary.py` | Emails you the summary on Monday morning |
 | `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
 | `theme.html`, `theme.mjs` | The website's logo and colours and the switch between light and dark, added to BottleCRM's pages when it starts |
@@ -29,7 +32,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
-| `smoke-test.sh`, `fake-hostinger.py`, `invoice-test.py`, `fatturapa.xsd` | Test the whole path from form to lead, the quotes, the electronic invoice against the tax agency's official schema, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
+| `smoke-test.sh`, `fake-hostinger.py`, `fake-pec.py`, `invoice-test.py`, `sending-test.py`, `einvoices-test.py`, `fatturapa.xsd` | Test the whole path from form to lead, the quotes, the electronic invoice against the tax agency's official schema, its sending with a stand-in mailbox and tax agency, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
 **Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
@@ -53,6 +56,8 @@ The CRM sends its emails from `info@riccardozuliani.com`, so it needs a password
 For the same reason, avoid `info@` as the sign-in address of your Cloudflare, Hostinger, GitHub and Tailscale accounts, and turn on two-factor authentication there: someone who reads that mailbox could ask for a new password.
 
 To write due dates in your calendar, the CRM also needs an API token. In the Hostinger panel, open the domain's **Agentic Mail → API access**, create a token named `CRM calendar`, choose **Selected mailboxes** and tick only `info@`. Hostinger shows it only once. It has no kind limited to the calendar, so **this token opens the whole mailbox too**, and you can revoke it on that same page. Without a token everything works except the calendar, so you can also [add it later](#daily-use).
+
+The script also asks for the password of your certified mailbox. Press Enter: you [connect it](#connect-the-certified-mailbox) when you have an invoice to send.
 
 On the PC:
 
@@ -173,13 +178,57 @@ It is a file in the official format (XML), which reaches the client through the 
 
 1. **Da sistemare prima** lists what is missing or wrong, with a link to where you correct it: the SdI would refuse the file.
 2. **Numero e date** proposes the number and the date to issue it with. Press **Conferma**. An invoice with a later date, such as the balance of a project, is called `BOZZA-…` until then, because a number given in advance would leave a gap, or come before older invoices. The page also tells you when numbers and dates are not in the same order.
-3. **Scarica l'XML** gives you the file. The CRM doesn't send it yet: upload it in **Fatture e Corrispettivi**, on the tax agency's website, within 12 days of the invoice's date.
+3. Open the PDF and check client, amount, number and date. Then tick the box and press **Invia la fattura elettronica**. It leaves within a minute, or as soon as the CRM can use the mailbox again, and until then **Fermala** takes it back. Send it within 12 days of the invoice's date.
+
+Once it has left, its number and date don't change any more and it can't be deleted. The same page shows how far it got, and you get an email when there is something to do:
+
+| The page says | What it means | What you do |
+|---|---|---|
+| **In partenza**, **Inviata** | The tax agency hasn't answered yet. It usually takes a few hours | Nothing |
+| **Consegnata** | Accepted, and the client has it | Nothing |
+| **Valida, ma non recapitata** | Accepted, but it could not reach the client, who finds it on the tax agency's site | Tell the client |
+| **Scartata** | Refused, and it is as if you had never issued it. The page gives the reason | Correct it and send it again within 5 days, with the same number and date |
+| **Non è partita** | Your PEC provider refused it. The page gives the reason | Send it again |
+| **Da controllare** | No clear answer: nothing from the tax agency after three days, or no confirmation from your PEC provider after one. Certified email sometimes loses one | Look for the invoice on the tax agency's site, then press **L'ho trovata sul sito** or send it again. If the agency has it, it refuses the copy, so you can't issue it twice |
+| **Già all'Agenzia delle Entrate** | You marked it so, or the tax agency has one with the same number and date | Check on its site that it is this one |
+
+If the CRM can't use the mailbox, the page gives you the file instead, with **Scarica l'XML**. If the invoice is already **In partenza**, press **Fermala** first, or the CRM will send it too. Upload it in [Fatture e Corrispettivi](https://ivaservizi.agenziaentrate.gov.it/portale/), on the tax agency's site. Then press **È già all'Agenzia**, which fixes the number and the date as if the CRM had sent it. Press it also for an invoice that you wrote on that site yourself, such as one for a client abroad. The [Monday summary](#the-monday-summary) lists the invoices that you have not sent, and those that are stuck.
 
 What it covers, and what it doesn't:
 
 - **Regime forfettario only**: no VAT (code N2.2), no withholding, and the 2 € stamp duty marked as paid electronically above 77.47 €. You pay the stamp duty itself to the tax agency, every quarter, outside the CRM. If your tax regime is another one, don't use it: the file would be wrong. Ask your accountant to look at the first one.
-- **Clients in Italy that are not public bodies.** For anyone else the page says so and gives no file.
-- **Before your VAT number is active, don't send any.** Once an invoice is sent, don't change it in the CRM: a mistake is corrected with a credit note, which the CRM doesn't make.
+- **Clients in Italy that are not public bodies.** For anyone else the page says so and gives no file: write the invoice on the tax agency's site.
+- **Before your VAT number is active, don't send any.** The tax agency has no test area for certified email, so your first real invoice is also the first real test. Ask your accountant to look at its file before you press the button.
+- **A mistake in an invoice that was accepted** is corrected with a credit note, which the CRM doesn't make. Neither does it read the invoices you receive.
+- **The law wants you to keep them for ten years.** The tax agency does it for free: in Fatture e Corrispettivi, sign the agreement for the storage service (*conservazione*) once, before the first invoice, and renew it every three years. The CRM doesn't replace it.
+
+#### Connect the certified mailbox
+
+You need a PEC mailbox of your own, with any provider that lets mail programs in. The tax agency asks for no registration.
+
+1. Create the password for the CRM. Where the provider offers one made for mail programs, use that: you can cancel it without changing your own.
+
+   | Provider | `PEC_SMTP` | `PEC_IMAP` | `PEC_USER` | Password |
+   |---|---|---|---|---|
+   | Aruba | `smtps.pec.aruba.it` | `imaps.pec.aruba.it` | empty | With two-step sign-in, a [password for mail programs](https://guide.aruba.it/pec/account-e-sicurezza/password/generare-password-programmi-posta). It lasts six months |
+   | Legalmail | `sendm.cert.legalmail.it` | `mbox.cert.legalmail.it` | your User ID | The mailbox's own |
+   | Others | In their guide, the SMTP server with SSL, port 465 | The IMAP server with SSL, port 993 | empty, or the user name they give | |
+
+2. On the PC, put the password alone in its file and fill in the four `PEC_` lines of `.env` (add them if your `.env` is older). `PEC_ADDRESS` is the address of the mailbox.
+
+   ```bash
+   cd /opt/riccardozuliani/deploy/crm
+   sudo nano /srv/crm/pec-password
+   sudo nano .env
+   sudo docker compose up -d --force-recreate crm-einvoices
+   sudo docker compose logs crm-einvoices      # "connected, the password works"
+   ```
+
+3. Reload an invoice's **Fattura elettronica** page: the button to send it is there.
+
+The CRM reads only the inbox. Don't make a rule in the mailbox that moves the receipts or the tax agency's messages elsewhere.
+
+**Whoever has this password can write with legal value in your name.** So it is in the encrypted storage, and only `crm-einvoices` gets it, a container that answers no requests. That container sends messages only to the tax agency, and changes or deletes nothing in the mailbox. If you use the PEC for other things too, consider a second mailbox just for the invoices.
 
 ## Payments
 
@@ -193,7 +242,7 @@ The **Fatture** page shows what is late, due and paid. The project's **Fatture**
 
 **In your calendar.** `crm-payments` looks at the CRM every minute and keeps a separate calendar, "Pagamenti MyCRM", in your Hostinger mailbox. Each payment has a "Pagamento in scadenza" entry at 9:00 on its due date, with an alert. If it is late, a "Pagamento in ritardo" entry follows a week after the due date. The entries disappear when the payment is recorded in full or deleted. They hold a link to the CRM and no name or amount. To see them on your phone, open the calendar in Hostinger's webmail and follow **Settings → Connect apps & devices**.
 
-**To delete a payment**, press **Modifica campi**, tick **Elimina questa fattura** and save. It goes within a minute, even if it was already paid, and can't be recovered. BottleCRM alone can only cancel invoices.
+**To delete a payment**, press **Modifica campi**, tick **Elimina questa fattura** and save. It goes within a minute, even if it was already paid, and can't be recovered. BottleCRM alone can only cancel invoices. One that the tax agency has, or may have, stays, and the tick goes away by itself.
 
 **Clients get no email from these invoices.** Within a minute `crm-payments` removes the client's address and turns off BottleCRM's automatic reminders, whose links would not open for clients anyway: Cloudflare Access protects the whole CRM. So don't press the buttons that send or remind.
 
@@ -205,6 +254,7 @@ Every Monday at 7:00 you get an email with:
 
 - the requests that arrived since the last summary, with their topic and day;
 - the payments that are late, and those due within 7 days;
+- the electronic invoices that you still have to send or check;
 - the active projects;
 - when the last backup was made. The subject warns you if the nightly backup is not working, or if Cloudflare stops deleting the old ones.
 
@@ -252,6 +302,8 @@ Afterwards:
 
 - **On a new PC, connect the form again.** In **Impostazioni → Raccolta lead**, open the website's webhook and press **Sostituisci chiave**. Put the code in its address and the new key in `.env`, as in [step 4](#4-connect-the-form), then run `sudo docker compose up -d`. Don't create another webhook: the daily job finds the website's old requests by this one.
 - **Delete again** whoever you had deleted by hand after the backup was made.
+- **On a new PC, connect the certified mailbox again**, as in [these steps](#connect-the-certified-mailbox): its password is not in the backups.
+- **Check the last invoices** on the tax agency's site before you create or send any other: one sent after the backup was made looks unsent, or is missing. Don't send it again, because the CRM may give it another number, and the agency refuses a copy only if the number is the same. Create the missing ones again. Then, on the **Fattura elettronica** page of each, type the number and the date it has on the site, press **Conferma** and then **È già all'Agenzia**.
 
 ## Security and privacy
 
@@ -259,7 +311,8 @@ Afterwards:
 |---|---|---|
 | Form address, open to everyone | Turnstile, a hidden field that catches bots, size limits, and at most 5 requests per visitor every 10 minutes. In total, 100 an hour from people Turnstile verified and 10 from the rest. The service that receives them runs without privileges, can write only its waiting requests and cannot reach the database | Some spam gets through, marked `[Non verificata]`. Someone could use up the 10 on purpose: until the hour is over, visitors Turnstile cannot verify would see an error and your email address |
 | CRM | No open port. Cloudflare Access lets in only your Cloudflare account, then BottleCRM accepts only `info@` and sends it a link | Someone who gets into both accounts gets into the CRM. Turn on two-factor authentication on both |
-| BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, only `crm-payments` gets the calendar token, and neither answers web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
+| BottleCRM itself | Runs in containers that cannot reach your home network, and its pages load nothing from Google. Only the container that sends the emails gets the `info@` password, only `crm-payments` gets the calendar token, only `crm-einvoices` the password of the certified mailbox, and none of them answers web requests | It is someone else's software, and flaws have been published for earlier versions. Behind Access strangers cannot reach it, but update it anyway. Someone who got into all of it could read the `info@` mailbox and send from it |
+| Electronic invoices | They leave only for the tax agency's addresses (`sdi…@pec.fatturapa.it`), over a connection whose certificate is checked. An email counts as an answer only if the certified sender is the tax agency and it names the file of an invoice that was sent. It can change only that invoice's state, and say which of the agency's addresses the next ones go to | The CRM relies on your PEC provider to check who the certified sender is, as mail programs do |
 | Backups | Encrypted on the PC for a key that only you have, then kept by Cloudflare in the EU. They delete themselves after 60 days, and the PC's token can't delete those of the last 30 | Someone who gets into your Cloudflare account can't read them but can delete them. If you lose the backup key, nobody can open them |
 | Data in transit | HTTPS up to Cloudflare, then the encrypted tunnel to the PC | Cloudflare decrypts the traffic in between and could read it |
 
@@ -267,7 +320,7 @@ Afterwards:
 
 Requests are on the PC and, encrypted, in the [backups](#backups). On the PC they are in the CRM's database, in its delivery log (30 days) and, until the CRM confirms them, in a file waiting on disk. The email you get names the topic, plus the sender's name when they write again; the message stays in the CRM. The [Monday summary](#the-monday-summary) names no sender either. Visitors' IP addresses are not stored.
 
-All of this, the attachments, the settings, the mailbox password, the calendar token and the backup settings are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
+All of this, the attachments, the settings, the passwords of the two mailboxes, the calendar token and the backup settings are in the encrypted storage, `/srv/crm`. It closes when the PC turns off and opens only with your passphrase. Two things stay outside it, on the plain disk:
 
 - **The technical logs.** They leave out what they can, but an error can quote an address or another detail, and the log of sign-ins to the CRM can hold your own IP address. They hold 30 MB per container, then the oldest lines go.
 - **The CRM's own keys** (database, sessions, Turnstile), which Docker saves with the containers. Without the database they open nothing.
@@ -284,7 +337,7 @@ The storage protects a PC that is off. While the CRM runs it is open, like on an
 
 Their data stays in the encrypted backups until these expire, at most 60 days later, as the privacy notice says. If you restore a backup in the meantime, delete them again.
 
-If you turned tasks, time or deals on again, delete those first: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices. To clear the old technical logs too, run `sudo docker compose up -d --force-recreate`.
+If you turned tasks, time or deals on again, delete those first: when a project is deleted, BottleCRM keeps its tasks and logged time without any link to the client, and they are hard to find afterwards. Keep what the law makes you keep, such as your electronic invoices: the CRM doesn't delete one that was sent, nor its client. A copy of each also stays in the certified mailbox, in the message that carried it. To clear the old technical logs too, run `sudo docker compose up -d --force-recreate`.
 
 ## Daily use
 
@@ -303,6 +356,7 @@ cd /opt/riccardozuliani/deploy/crm
 sudo docker compose ps                          # contact-intake "unhealthy" = requests stuck for over 15 minutes
 sudo docker compose logs -f contact-intake      # what arrived, without personal data
 sudo docker compose logs crm-payments           # whether the calendar is up to date
+sudo docker compose logs crm-einvoices          # whether the certified mailbox works
 sudo docker compose logs crm-summary            # whether the Monday email left
 sudo journalctl -u riccardozuliani-crm-backup   # how the nightly backups went
 ```
@@ -310,6 +364,8 @@ sudo journalctl -u riccardozuliani-crm-backup   # how the nightly backups went
 **Changing the app password.** Put the new one in `/srv/crm/email-password` with `sudo nano`, then run `sudo docker compose restart crm-worker`.
 
 **Adding or changing the calendar token.** Put it alone in `/srv/crm/calendar-token` with `sudo nano`, in place of the old one, then run `sudo docker compose restart crm-payments`. When `sudo docker compose logs crm-payments` says that the token works, revoke the old one in Hostinger.
+
+**Changing the PEC password.** When the CRM can't get into the certified mailbox, it tries twice, emails you and stops, because some providers lock a mailbox after a few wrong passwords. Create a new password with the provider, put it alone in `/srv/crm/pec-password` with `sudo nano`, then run `sudo docker compose restart crm-einvoices`. It must be one line, without characters such as `£` or `è`. `sudo docker compose logs crm-einvoices` then says "connected, the password works". Invoices in the queue leave by themselves, and the answers that came in the meantime are read. Aruba's password for mail programs lasts six months, and you can extend it in its last two weeks: put a reminder in your calendar.
 
 **Updating BottleCRM.** The weekly updates cover the database, Redis and `contact-intake`, not BottleCRM. Only its latest release gets security fixes: on its GitHub page choose **Watch → Custom → Releases** to be told. Run `sudo ./backup.sh`, change `BOTTLECRM_VERSION` in `.env` to a [published version](https://github.com/django-crm/Django-CRM/releases), then:
 
@@ -329,7 +385,7 @@ sudo git diff HEAD origin/main -- . ../contact-intake   # anything you do not re
 sudo git merge --ff-only origin/main && sudo docker compose up -d --build --force-recreate --wait
 ```
 
-Without `--force-recreate`, Docker would keep running the old version of scripts such as `payments.py`.
+Without `--force-recreate`, Docker would keep running the old version of scripts such as `payments.py`. If it says that `pec-password` does not exist, your CRM is older than the electronic invoices: run `sudo install -m 644 /dev/null /srv/crm/pec-password`, then the last line again.
 
 ## The Italian texts
 

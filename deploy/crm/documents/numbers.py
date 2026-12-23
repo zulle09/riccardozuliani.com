@@ -12,6 +12,7 @@ from datetime import date
 
 from django.utils import timezone
 
+from documents import sending
 
 DRAFT = "BOZZA-"
 
@@ -76,8 +77,14 @@ def out_of_order(invoice):
 
 
 def typed_fields(invoice):
-    """What changes on an invoice for the number and dates typed in the fields of its page."""
+    """What changes on an invoice for the number and dates typed in the fields of its page.
+
+    Once it is sent, only the due date can.
+    """
     new, fields = {}, invoice.custom_fields or {}
+    issued = sending.is_issued(invoice)
+    if issued:
+        fields = {key: fields[key] for key in fields.keys() - {"number", "issued_on"}}
     typed = (fields.get("number") or "").strip()[:50]
     if typed.startswith(DRAFT) and not invoice.invoice_number.startswith(DRAFT):
         # Saved from a page opened before the invoice was issued: its dates are old too.
@@ -89,8 +96,9 @@ def typed_fields(invoice):
     number = typed or invoice.invoice_number
     # A recurring invoice, made in crm-worker, starts without the client's letters. One that is
     # put off gives its number back.
-    if (not typed and re.fullmatch(r"F-\d{4}-\d+", number)) or (
-        re.match(r"F-\d{4}-\d", number) and day and day > timezone.localdate()
+    if not issued and (
+        (not typed and re.fullmatch(r"F-\d{4}-\d+", number))
+        or (re.match(r"F-\d{4}-\d", number) and day and day > timezone.localdate())
     ):
         number = invoice_number(dated(invoice, day))
     same = type(invoice).objects.filter(org=invoice.org, invoice_number=number)

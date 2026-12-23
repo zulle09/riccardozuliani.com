@@ -1,5 +1,6 @@
 {% extends "documents/page.html" %}{% load documents %}
 {% block title %}Fattura {{ invoice.invoice_number }}{% endblock %}
+{% block refresh %}{% if sent.status == 'queued' or sent.status == 'sending' %}<meta http-equiv="refresh" content="30">{% endif %}{% endblock %}
 {% block head %}
   <div>
     <h1>Fattura elettronica {{ invoice.invoice_number }}</h1>
@@ -8,12 +9,60 @@
   <div class="actions">
     <a class="btn" href="/invoices/{{ invoice.pk }}">Torna alla fattura</a>
     <a class="btn" href="/invoices/{{ invoice.pk }}/pdf" target="_blank">Apri il PDF</a>
-    {% if not problems %}<a class="btn main" href="{% url 'invoice-xml' invoice.pk %}">Scarica l'XML</a>{% endif %}
+    {% if issued and sent.xml or not issued and not problems %}<a class="btn{% if not ready and not issued %} main{% endif %}" href="{% url 'invoice-xml' invoice.pk %}">Scarica l'XML</a>{% endif %}
   </div>
 {% endblock %}
 {% block body %}
 <div class="narrow">
-  {% if problems %}
+  {% if sent.status %}
+  <div class="card">
+    {% if sent.status == 'queued' %}
+    <h2>In partenza</h2>
+    <p>{% if ready %}Parte entro un minuto.{% else %}MyCRM ora non riesce a usare la PEC: partirà da sola appena funziona. Se vuoi caricarla tu sul sito dell'Agenzia, prima fermala.{% endif %} Da quel momento numero, data e importi non cambiano più.</p>
+    <br>
+    <form method="post" action="{% url 'invoice-send' invoice.pk 'ferma' %}">{% csrf_token %}<button class="btn">Fermala</button></form>
+    {% elif sent.status == 'sending' %}
+    <h2>In partenza <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>Manca la conferma del gestore della PEC. Se non arriva entro un giorno, ti arriva un'email.</p>
+    {% elif sent.status == 'sent' %}
+    <h2>Inviata <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>L'Agenzia delle Entrate risponde di solito in poche ore. Se la scarta, se il cliente non la riceve o se dopo tre giorni non c'è risposta, ti arriva un'email.</p>
+    {% elif sent.status == 'delivered' %}
+    <h2>Consegnata <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>L'Agenzia delle Entrate l'ha accettata e consegnata al cliente.</p>
+    {% elif sent.status == 'undelivered' %}
+    <h2>Valida, ma non recapitata <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>L'Agenzia delle Entrate l'ha accettata, ma non è riuscita a consegnarla. Il cliente la trova nella sua area riservata, sul sito dell'Agenzia: avvisalo.</p>
+    {% elif sent.status == 'recorded' %}
+    <h2>Già all'Agenzia delle Entrate <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    {% if sent.by_hand %}
+    <p>L'hai segnata tu come già arrivata.</p>
+    {% else %}
+    <p>L'Agenzia ha rifiutato questo invio perché ha già una fattura con lo stesso numero e la stessa data. Controlla sul <a href="{{ site }}" target="_blank" rel="noopener">suo sito</a> che sia questa. Se è un'altra, togli il segno, cambia numero e invia di nuovo.</p>
+    {% endif %}
+    <br>
+    <form method="post" action="{% url 'invoice-send' invoice.pk 'annulla' %}">{% csrf_token %}<button class="btn">Non è questa, togli il segno</button></form>
+    {% elif sent.status == 'unclear' %}
+    <h2>Da controllare <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>{{ sent.message|linebreaksbr }} Può essere arrivata lo stesso: cercala per numero e data tra le fatture emesse, sul <a href="{{ site }}" target="_blank" rel="noopener">sito dell'Agenzia delle Entrate</a>. Se la risposta arriva più tardi, questa pagina si aggiorna da sola.</p>
+    <br>
+    <form method="post" action="{% url 'invoice-send' invoice.pk 'registrata' %}">{% csrf_token %}<button class="btn">L'ho trovata sul sito</button></form>
+    {% elif sent.status == 'rejected' %}
+    <h2>Scartata <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>Per l'Agenzia delle Entrate è come non emessa. Correggila e inviala di nuovo entro 5 giorni, con lo stesso numero e la stessa data.</p>
+    <br>
+    <p class="muted">{{ sent.message|linebreaksbr }}</p>
+    {% elif sent.status == 'failed' %}
+    <h2>Non è partita <span class="muted">· {{ at|date:"j F, H:i"|lower }}</span></h2>
+    <p>{{ sent.message }} L'Agenzia delle Entrate non l'ha ricevuta.</p>
+    {% endif %}
+    {% if issued and sent.status != 'queued' and invoice.status == 'Cancelled' %}
+    <br>
+    <p>In MyCRM l'hai annullata, ma per l'Agenzia delle Entrate resta valida: serve una nota di credito, che MyCRM non fa ancora.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if problems and not issued or problems and sent.status == 'unclear' %}
   <div class="card">
     <h2>Da sistemare prima</h2>
     {% for text, where in problems %}
@@ -21,19 +70,40 @@
     {% endfor %}
   </div>
   {% endif %}
+  {% if not issued %}
   <form class="card" method="post">
     {% csrf_token %}
     <h2>Numero e date</h2>
     <div class="grid">{% for field in form %}{% include "documents/field.html" %}{% endfor %}</div>
-    <p class="hint">Li usano sia la fattura elettronica sia il PDF. Senza numero, la fattura prende il prossimo.{% if late and not problems %} La data è di più di 12 giorni fa: la fattura elettronica andava già inviata.{% endif %}</p>
+    <p class="hint">Li usano sia la fattura elettronica sia il PDF. Senza numero, la fattura prende il prossimo.{% if late and not problems and sent.status != 'rejected' %} La data è di più di 12 giorni fa: la fattura elettronica andava già inviata.{% endif %}</p>
     {% if other %}<p class="hint">I numeri non seguono le date: {{ other.invoice_number }} è del {{ other.issue_date|date:"j F Y"|lower }}. Se questa fattura non è ancora stata inviata, metti la data di oggi, cancella il numero e conferma.</p>{% endif %}
     <br>
     <button class="btn">Conferma</button>
   </form>
-  {% if not problems %}
+  {% endif %}
+  {% if not problems and not issued or not problems and sent.status == 'unclear' %}
   <div class="card">
-    <h2>Dove arriva</h2>
-    <p>{% if client.sdi != '0000000' %}Al codice destinatario {{ client.sdi }}.{% elif client.pec %}Alla PEC {{ client.pec }}.{% else %}Solo nell'area riservata del cliente, sul sito dell'Agenzia delle Entrate: diglielo quando gli mandi il PDF. Se ha un codice destinatario o una PEC, scrivili nella <a href="/accounts/{{ invoice.account.pk }}">sua pagina</a>.{% endif %}</p>
+    <h2>{% if sent.status == 'unclear' %}Se non c'è, inviala di nuovo{% elif ready %}Invio all'Agenzia delle Entrate{% else %}Dove arriva{% endif %}</h2>
+    <p>{% if client.sdi != '0000000' %}Arriva al codice destinatario {{ client.sdi }}.{% elif client.pec %}Arriva alla PEC {{ client.pec }}.{% else %}Arriva solo nell'area riservata del cliente, sul sito dell'Agenzia delle Entrate: diglielo quando gli mandi il PDF. Se ha un codice destinatario o una PEC, scrivili nella <a href="/accounts/{{ invoice.account.pk }}">sua pagina</a>.{% endif %}</p>
+    <br>
+    {% if ready %}
+    <form method="post" action="{% url 'invoice-send' invoice.pk 'invia' %}">
+      {% csrf_token %}
+      <label><input type="checkbox" name="checked" value="1" required>Ho controllato sul PDF cliente, importo, numero e data: dopo l'invio non cambiano più.</label>
+      <br>
+      <button class="btn main">Invia la fattura elettronica</button>
+    </form>
+    {% else %}
+    <p>MyCRM ora non può inviarla. Scarica l'XML e caricalo sul <a href="{{ site }}" target="_blank" rel="noopener">sito dell'Agenzia delle Entrate</a>.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if recordable and not issued %}
+  <div class="card">
+    <h2>L'hai già inviata senza MyCRM?</h2>
+    <p>Se l'hai caricata o scritta sul sito dell'Agenzia delle Entrate, segnalalo: numero e data restano fermi, e il riepilogo del lunedì non te la ricorda più.</p>
+    <br>
+    <form method="post" action="{% url 'invoice-send' invoice.pk 'registrata' %}">{% csrf_token %}<button class="btn">È già all'Agenzia</button></form>
   </div>
   {% endif %}
 </div>
