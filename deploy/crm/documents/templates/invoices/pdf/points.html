@@ -1,0 +1,3 @@
+{% load documents %}{% for label, line in text|points %}{% if label != 'Come confermare' %}
+<tr>{% if label %}<td>{{ label }}</td><td>{{ line }}</td>{% else %}<td colspan="2" style="font-weight: normal">{{ line }}</td>{% endif %}</tr>
+{% endif %}{% endfor %}

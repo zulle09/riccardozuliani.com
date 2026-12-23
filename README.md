@@ -108,7 +108,7 @@ docker build -f deploy/Dockerfile -t rz-site .
 deploy/smoke-test.sh rz-site
 ```
 
-**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, tests payments with a stand-in calendar, the Monday summary, deletion, and an encrypted backup with its restore, then removes everything. It needs Linux with Docker and `age` on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
+**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, takes two quotes to their invoices, tests payments with a stand-in calendar, the Monday summary, deletion, and an encrypted backup with its restore, then removes everything. It needs Linux with Docker and `age` on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
 
 **The editor.** Run `npm install` and `npm run dev` in `deploy/editor`, then open `http://localhost:5173`. In Chrome or Edge, choose **Work with Local Repository** to edit files on your computer.
 
@@ -245,13 +245,13 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 
 ## The CRM
 
-[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Payments are BottleCRM's invoices, used only as a private list: clients receive nothing.
+[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme. `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Quotes have their own pages in place of BottleCRM's (`documents/`), and quotes and invoices come out as PDFs in the style of Riccardo's documents. The CRM never sends them: he does.
 
 | Container | Job |
 |---|---|
 | `contact-intake` | Receives the form |
 | `crm-frontend` | The pages you see |
-| `crm-backend` | Data and rules |
+| `crm-backend` | Data and rules, the quote pages and the PDFs |
 | `crm-worker` | Background work and every email. The only container with the mailbox password |
 | `crm-beat` | Starts scheduled jobs |
 | `crm-retention` | Deletes expired requests once a day |
@@ -265,7 +265,7 @@ Everything the CRM saves is in an encrypted storage on the PC. It closes when th
 
 The calendar gets a link for each payment, without names or amounts.
 
-The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project), [how to follow payments](deploy/crm/README.md#payments) and what not to use the CRM for, such as Italian electronic invoices.
+The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project), [how to write quotes and invoices](deploy/crm/README.md#quotes-and-invoices), which are not the electronic invoices Italian tax law asks for, and [how to follow payments](deploy/crm/README.md#payments).
 
 ## The home server
 
@@ -432,6 +432,7 @@ The commands for status and logs are in [Everyday use](deploy/README.md#everyday
 | Only the CRM's data is encrypted, not the whole disk | The site and SSH come back by themselves after a restart |
 | CRM email from `info@` | The email plan has a single mailbox. The CRM gets an app password, which can be revoked on its own |
 | BottleCRM, simplified, instead of a CRM made to measure | Less code of our own to look after |
+| Our own quote pages inside BottleCRM | BottleCRM cannot change, delete or print a saved estimate, and its PDF has another style |
 | Payment dates in a calendar of their own, without names or amounts | The calendar can be on any device, and the details stay in the CRM |
 | CRM backups encrypted for a key the PC does not have, in Cloudflare R2 | They survive the loss of the PC, and neither a thief nor Cloudflare can read them |
 | No sender or amount in the Monday email | Emails outlive the requests that the CRM deletes |

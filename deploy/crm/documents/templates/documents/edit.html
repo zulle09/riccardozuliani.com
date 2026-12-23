@@ -1,0 +1,104 @@
+{% extends "documents/page.html" %}{% load documents %}
+{% block title %}{% if saved %}Preventivo {{ quote.estimate_number }}{% else %}Nuovo preventivo{% endif %}{% endblock %}
+{% block head %}
+  <div>
+    <h1>{% if saved %}Preventivo {{ quote.estimate_number }}{% else %}Nuovo preventivo{% endif %}</h1>
+    <p class="muted">{{ kind_name }}{% if saved %} · {{ status_name }} · salvato {{ quote.updated_at|date:"j F, H:i"|lower }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if saved %}
+    <a class="btn" href="{% url 'quote-pdf' quote.pk %}" target="_blank">Apri il PDF</a>
+    <form method="post" action="{% url 'duplicate-quote' quote.pk %}">{% csrf_token %}<button class="btn">Duplica</button></form>
+    <form method="post" action="{% url 'delete-quote' quote.pk %}" data-confirm="Eliminare il preventivo {{ quote.estimate_number }}?">{% csrf_token %}<button class="btn bad">Elimina</button></form>
+    {% if quote.status == 'Draft' %}
+    <form method="post" action="{% url 'quote-status' quote.pk 'inviato' %}">{% csrf_token %}<button class="btn">Segna come inviato</button></form>
+    {% elif quote.status == 'Declined' %}
+    <form method="post" action="{% url 'quote-status' quote.pk 'inviato' %}">{% csrf_token %}<button class="btn">Riapri</button></form>
+    {% else %}
+    <form method="post" action="{% url 'quote-status' quote.pk 'rifiutato' %}">{% csrf_token %}<button class="btn">Rifiutato</button></form>
+    {% endif %}
+    <a class="btn" href="{% url 'accept-quote' quote.pk %}">Accettato</a>
+    {% endif %}
+    <button class="btn main" form="quote">Salva</button>
+  </div>
+{% endblock %}
+{% block body %}
+<form id="quote" class="narrow" method="post" novalidate>
+  {% csrf_token %}
+  {% if form.errors or lines.errors and lines.total_error_count %}<p class="card" style="color: var(--bad)">Non salvato: correggi i campi segnati.</p>{% endif %}
+  <div class="card">
+    <h2>Cliente e date</h2>
+    {% include "documents/field.html" with field=form.client %}
+    <p class="hint">Manca? <a href="/accounts/new">Crea il cliente</a>. Indirizzo e P.IVA si cambiano nella sua pagina.</p>
+    <br>
+    <div class="grid">
+      {% include "documents/field.html" with field=form.estimate_number %}
+      {% include "documents/field.html" with field=form.issue_date %}
+      {% include "documents/field.html" with field=form.expiry_date %}
+    </div>
+  </div>
+  <div class="card">
+    <h2>Offerta</h2>
+    {% include "documents/field.html" with field=form.title %}
+    {% include "documents/field.html" with field=form.introduction %}
+  </div>
+  <div class="card">
+    <h2>Voci</h2>
+    <p style="margin-bottom: 14px"><label>{{ form.options }}{{ form.options.label }}</label></p>
+    {{ lines.management_form }}{{ lines.non_form_errors }}
+    <div id="lines">{% for line in lines %}{% include "documents/line.html" %}{% endfor %}</div>
+    <template id="line">{% include "documents/line.html" with line=lines.empty_form %}</template>
+    <p style="margin: 14px 0"><button class="btn" type="button" id="add">Aggiungi una voce</button></p>
+    <div class="grid">
+      {% include "documents/field.html" with field=form.discount_value %}
+      {% include "documents/field.html" with field=form.discount_reason %}
+    </div>
+    <p class="total" id="total" aria-live="polite" style="margin-top: 14px"></p>
+  </div>
+  <div class="card">
+    <h2>Condizioni</h2>
+    {% include "documents/field.html" with field=form.terms %}
+    <p class="hint">Come «Compresi: 60 giorni di garanzia». «Come confermare» va nel riquadro verde; le righe vuote dopo i due punti non compaiono. Il testo iniziale si cambia nei <a href="{% url 'texts' %}">testi fissi</a>.</p>
+  </div>
+  <button class="btn main">Salva</button>
+</form>
+<script>
+  (() => {
+    const form = document.getElementById('quote');
+    const lines = document.getElementById('lines');
+    const count = form.elements['lines-TOTAL_FORMS'];
+    const money = new Intl.NumberFormat('it-IT', { style: 'currency', currency: '{{ quote.currency|escapejs }}', useGrouping: 'always' });
+    const value = (input) => Number(input.value) || 0;
+    const add = () => {
+      let total = 0;
+      for (const line of lines.children) {
+        const removed = line.querySelector('[name$=DELETE]').checked;
+        const sum = value(line.querySelector('[name$=quantity]')) * value(line.querySelector('[name$=unit_price]'));
+        line.querySelector('.sum').textContent = money.format(sum);
+        line.hidden = removed;
+        if (!removed) total += sum;
+      }
+      document.getElementById('total').textContent = form.elements.options.checked
+        ? 'Nessun totale: il cliente sceglie una voce.'
+        : `Totale ${money.format(total - value(form.elements.discount_value))}`;
+    };
+    let unsaved = false;
+    form.addEventListener('input', () => { unsaved = true; add(); });
+    document.getElementById('add').addEventListener('click', () => {
+      const html = document.getElementById('line').innerHTML.replaceAll('__prefix__', count.value);
+      lines.insertAdjacentHTML('beforeend', html);
+      count.value = Number(count.value) + 1;
+      lines.lastElementChild.querySelector('[name$=name]').focus();
+      add();
+    });
+    // The other buttons leave this page, and what was typed would be lost.
+    for (const other of document.querySelectorAll('.actions form, .actions a')) {
+      other.addEventListener(other.tagName === 'A' ? 'click' : 'submit', (event) => {
+        const question = unsaved ? 'Le modifiche non sono salvate. Continuare senza salvarle?' : other.dataset.confirm;
+        if (question && !confirm(question)) event.preventDefault();
+      });
+    }
+    add();
+  })();
+</script>
+{% endblock %}

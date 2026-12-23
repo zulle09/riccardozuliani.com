@@ -1,0 +1,34 @@
+{% extends "documents/page.html" %}{% load documents %}
+{% block head %}
+  <div><h1>Preventivi</h1></div>
+  <div class="actions">
+    <a class="btn" href="{% url 'new-quote' 'ore' %}">Preventivo a ore</a>
+    <a class="btn main" href="{% url 'new-quote' 'progetto' %}">Preventivo di progetto</a>
+  </div>
+{% endblock %}
+{% block body %}
+{% if quotes %}
+<div class="card list">
+  <table>
+    <thead><tr><th>Numero</th><th>Cliente</th><th>Titolo</th><th>Stato</th><th class="num">Importo</th><th>Valido fino al</th></tr></thead>
+    <tbody>
+      {% for quote in quotes %}
+      <tr>
+        <td><a href="{% url 'quote' quote.pk %}"><b>{{ quote.estimate_number }}</b></a></td>
+        <td>{{ quote.account.name }}</td>
+        <td class="wide">{{ quote.title }}<br><span class="muted">{{ quote.kind_name }}</span></td>
+        <td><span class="pill {{ quote.status_name }}">{{ quote.status_name }}</span></td>
+        <td class="num">{{ quote.amount }}</td>
+        <td>{{ quote.expiry_date|date:"j M Y"|lower }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card narrow">
+  <p>Qui scrivi i preventivi, li scarichi in PDF e, quando il cliente accetta, crei il progetto con le sue fatture.</p>
+  <p class="hint">La prima volta compila i <a href="{% url 'texts' %}">testi fissi</a> e i <a href="/settings/organization/edit">tuoi dati</a>, che compaiono su ogni documento.</p>
+</div>
+{% endif %}
+{% endblock %}

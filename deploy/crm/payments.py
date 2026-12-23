@@ -3,7 +3,8 @@
 Runs all the time in BottleCRM's own image (the `crm-payments` service). Every minute it
 
 - opens the new drafts, so that they count as due and overdue without being sent to anyone;
-- applies the two fields simplify.py adds to them, "Due date" and "Delete this payment";
+- applies the fields simplify.py adds to them: the number, the two dates and "Delete this
+  payment";
 - keeps one entry per open payment in the calendar of the info@ mailbox, through Hostinger's Mail
   API (https://api.mail.hostinger.com), and removes it once the payment is made or cancelled.
 
@@ -30,6 +31,7 @@ from common.org_time import org_timezone
 from common.tasks import set_rls_context
 from django.db import transaction
 from django.utils import timezone
+from documents.numbers import invoice_number
 from invoices.models import Invoice, RecurringInvoice
 
 API = os.environ.get("HOSTINGER_API", "https://api.mail.hostinger.com")
@@ -73,7 +75,7 @@ def open_invoices(org):
 
 
 def update_invoices(org):
-    """Open the drafts, apply the two extra fields. Nothing here emails anyone."""
+    """Open the drafts, apply the extra fields. Nothing here emails anyone."""
     Invoice.objects.filter(org=org, custom_fields__delete=True).delete()
     # These could email the client as soon as they create an invoice.
     RecurringInvoice.objects.filter(org=org).exclude(client_email="", auto_send=False).update(
@@ -97,10 +99,26 @@ def update_invoices(org):
                     "public_link_enabled": False,
                 }
             fields = invoice.custom_fields or {}
+            typed = (fields.get("number") or "").strip()[:50]
+            # Without the client's letters it comes from a recurring invoice, made in crm-worker.
+            if re.fullmatch(r"F-\d{4}-\d+", invoice.invoice_number):
+                typed = invoice_number(org, invoice.account)
+            same = Invoice.objects.filter(org=org, invoice_number=typed)
+            if typed and not same.exists():
+                new["invoice_number"] = typed
+            shown = {
+                "number": new.get("invoice_number", invoice.invoice_number),
+                "issued_on": fields.get("issued_on") or str(invoice.issue_date),
+                "due_on": fields.get("due_on") or str(invoice.due_date or ""),
+            }
+            shown = {key: value for key, value in shown.items() if value}
+            if fields | shown != fields:
+                new["custom_fields"] = fields | shown
+            typed = fields.get("issued_on")
+            if typed and date.fromisoformat(typed) != invoice.issue_date:
+                new["issue_date"] = date.fromisoformat(typed)
             typed = fields.get("due_on")
-            if not typed and invoice.due_date:
-                new["custom_fields"] = fields | {"due_on": str(invoice.due_date)}
-            elif typed and date.fromisoformat(typed) != invoice.due_date:
+            if typed and date.fromisoformat(typed) != invoice.due_date:
                 new |= {"due_date": date.fromisoformat(typed), "payment_terms": "CUSTOM"}
                 if invoice.status == "Overdue" and new["due_date"] >= today:
                     new["status"] = "Partially_Paid" if invoice.amount_paid else "Sent"

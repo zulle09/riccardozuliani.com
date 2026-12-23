@@ -1,0 +1,51 @@
+{% extends "invoices/pdf/document.html" %}{% load documents %}
+{% block title %}Fattura {{ invoice.invoice_number }}{% endblock %}
+{% block number %}Fattura {{ invoice.invoice_number }}{% endblock %}
+{% block meta %}
+  <b>Fattura {{ invoice.invoice_number }}</b>
+  <div>Data: {{ invoice.issue_date|date:"j F Y"|lower }}</div>
+  <div>Scadenza: {{ invoice.due_date|date:"j F Y"|lower }}</div>
+{% endblock %}
+{% block client %}{% include "invoices/pdf/client.html" with document=invoice %}{% endblock %}
+{% block body %}
+{% with currency=invoice.currency %}
+  <div class="subject">{{ invoice.invoice_title }}</div>
+  {% if invoice.project %}<div>Progetto: {{ invoice.project.name }}</div>{% endif %}
+
+  <div class="section">Importi</div>
+  <table class="rows">
+    <thead><tr><th>Voce</th><th class="amount">Quantità</th><th class="amount">Prezzo</th><th class="amount">Importo</th></tr></thead>
+    <tbody>
+      {% for row in invoice.line_items.all %}
+      <tr>
+        <td><b>{{ row.name|default:row.description }}</b>{% if row.name and row.description and row.description != row.name %}<br>{{ row.description }}{% endif %}</td>
+        <td class="amount">{{ row.quantity|floatformat:"-2g" }}</td>
+        <td class="amount">{{ row.unit_price|money:currency }}</td>
+        <td class="amount"><b>{{ row.net_amount|money:currency }}</b></td>
+      </tr>
+      {% endfor %}
+      {% if invoice.discount_amount %}<tr><td colspan="3">Sconto</td><td class="amount">– {{ invoice.discount_amount|money:currency }}</td></tr>{% endif %}
+      {% if invoice.tax_amount %}<tr><td colspan="3">IVA {{ invoice.tax_rate|floatformat:"-2" }}%</td><td class="amount">{{ invoice.tax_amount|money:currency }}</td></tr>{% endif %}
+      {% if invoice.shipping_amount %}<tr><td colspan="3">Spedizione</td><td class="amount">{{ invoice.shipping_amount|money:currency }}</td></tr>{% endif %}
+      {% if invoice.amount_paid %}
+      <tr><td colspan="3">Totale</td><td class="amount">{{ invoice.total_amount|money:currency }}</td></tr>
+      <tr><td colspan="3">Già pagato</td><td class="amount">– {{ invoice.amount_paid|money:currency }}</td></tr>
+      {% endif %}
+      <tr class="total"><td colspan="3">Totale da pagare</td><td class="amount">{{ invoice.amount_due|money:currency }}</td></tr>
+    </tbody>
+  </table>
+  {% if texts.tax_note %}<div class="small">{{ texts.tax_note }}</div>{% endif %}
+  {% if invoice.amount_due %}
+  <div class="section">Pagamento</div>
+  <table class="points">
+    <tr><td>Entro il</td><td>{{ invoice.due_date|date:"j F Y"|lower }}, con bonifico bancario</td></tr>
+    <tr><td>Causale</td><td>Fattura {{ invoice.invoice_number }}</td></tr>
+    {% include "invoices/pdf/points.html" with text=texts.payment_details %}
+  </table>
+  {% endif %}
+
+  {% if invoice.notes %}<div class="section">Note</div><div>{{ invoice.notes|linebreaksbr }}</div>{% endif %}
+  {% if invoice.terms %}<div class="section">Condizioni</div><table class="points">{% include "invoices/pdf/points.html" with text=invoice.terms %}</table>{% endif %}
+  <div class="small">Copia di cortesia: ai fini fiscali vale la fattura elettronica trasmessa tramite il Sistema di Interscambio.</div>
+{% endwith %}
+{% endblock %}

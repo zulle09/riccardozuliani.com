@@ -5,7 +5,7 @@ The site's form saves its requests in [BottleCRM](https://github.com/django-crm/
 ```
 site form ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──▶ lead + email to you
                               └─ Turnstile check, copy on disk until the CRM confirms
-you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend
+you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend ──▶ crm-backend (quotes, PDFs)
 payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger calendar
 every Monday ──▶ crm-summary ──▶ email to you
 every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
@@ -17,6 +17,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `create-env.sh` | Creates `.env` with generated passwords |
 | `simplify.sh`, `simplify.py` | Leave only requests, clients, projects and payments in the menu |
 | `owner_only.py` | Lets only `info@` sign in to BottleCRM |
+| `documents/`, `quotes.mjs` | Your quotes, in place of BottleCRM's Estimates, and the PDF of quotes and invoices |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
 | `summary.py` | Emails you the summary on Monday morning |
 | `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
@@ -24,7 +25,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
-| `smoke-test.sh`, `fake-hostinger.py` | Test the whole path from form to lead, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
+| `smoke-test.sh`, `fake-hostinger.py` | Test the whole path from form to lead, the quotes, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
 **Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
@@ -72,7 +73,7 @@ Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-t
 ### 4. Connect the form
 
 1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says.
-2. On the PC, run `sudo ./simplify.sh`. It sets euros and Italian time, and takes seven sections out of the menu: pipeline (deals), goals, tasks, tickets, knowledge base, documents and timesheet. You can turn any of them on again in the CRM's settings. Do this before you create projects: the CRM starts in dollars, and a project's currency can't change once it has invoices.
+2. On the PC, run `sudo ./simplify.sh`. It sets euros and Italian time, and takes seven sections out of the menu: pipeline (deals), goals, tasks, tickets, knowledge base, documents and timesheet. You can turn any of them on again in the CRM's settings. It also adds the fields that [quotes and invoices](#quotes-and-invoices) need. Do this before you create projects: the CRM starts in dollars, and a project's currency can't change once it has invoices.
 3. **Settings → Lead capture → New webhook**: name `Website`, preset **Any tool**, source **Web form**. The CRM shows the address and the key only once.
 4. On the webhook's page, choose yourself as owner. Without an owner the leads arrive but you get no email.
 5. In `.env`, fill in `LEAD_WEBHOOK_ID` (the code in the address, between `/leads/` and the final `/`) and `LEAD_WEBHOOK_KEY` (the key), then run `sudo docker compose up -d`.
@@ -122,6 +123,8 @@ The sign-in page answers a refused address with the same "check your email" mess
 
 ## From request to project
 
+This is the way for work without a quote. With one, convert the lead, then write the [quote](#quotes-and-invoices): it creates the project when the client accepts.
+
 1. While you are still talking, keep the request as a lead. Convert it only when the work is agreed: leads expire by themselves, clients don't.
 2. On the lead, **Convert lead**. It creates an account (the client) and a contact, and can't be undone.
 3. **Projects → New project**: choose the account, billing **Fixed fee**, and the agreed price under **Fixed fee**.
@@ -129,9 +132,40 @@ The sign-in page answers a refused address with the same "check your email" mess
 
 For a client who did not use the form, start from **Accounts → New account** and go on from step 3.
 
+## Quotes and invoices
+
+Under **Invoices**, the **Estimates** tab opens pages made for you, in Italian: **Preventivi**. Quotes and invoices come out as PDFs in the style of your documents, and you send them yourself.
+
+**Before the first one**, fill in what every document repeats:
+
+1. **Settings → Organization**: your name, address, codice fiscale (in the tax ID field, written as you want to read it, such as `C.F. …`, and later `P.IVA …`), email and phone.
+2. **Preventivi → Testi fissi**: the usual conditions of projects and of hours packages, the tax note, and the IBAN. They stay in the CRM's encrypted storage. Don't put them in this repository, which is public.
+3. For each client, address and **P.IVA, C.F. e PEC** on the client's page.
+
+**Writing a quote.** Choose **Preventivo di progetto** or **Preventivo a ore**.
+
+- Leave **Numero** empty to get the next code, such as `P-2027-004-ACM`: the year, a counter that all clients share, and the client's first three letters. Your first quote in the CRM takes 001. If you already sent some this year, type the right number once, and the CRM goes on from there.
+- Tick **Sono opzioni** when the client chooses one of the lines. The PDF then shows no total.
+- A condition goes on one line, as `Pagamenti: 50% all'avvio…`. `Come confermare` goes in the green box, and a line with nothing after the colon is left out.
+
+**When the client accepts**, press **Accettato** and check the dates. The CRM creates the project and its invoices:
+
+| Quote | Invoices |
+|---|---|
+| Project | 50% when the work starts, the rest on delivery |
+| Hours package | The whole amount, to be paid before the work starts |
+
+The 2 € stamp duty is added when an invoice is above 77.47 €. Untick it if you don't charge it to the client. After that the quote can't be changed, only duplicated or deleted.
+
+**Invoices.** The PDF is on the invoice's page. It says *Fattura*, but it is a courtesy copy: in Italy the invoice that counts for tax is the electronic one, sent through the Sistema di Interscambio with your usual tool. BottleCRM can't send it. So:
+
+- give both the same number and date. To change them in the CRM, open the invoice, press **Edit fields** and change **Numero** and **Data**. It takes up to a minute, and works until the invoice is paid;
+- the balance of a project gets its number when the quote is accepted. Check it when you really issue it, so that the numbers follow the dates;
+- before your VAT number is active, don't send any.
+
 ## Payments
 
-In the CRM a payment is an "invoice". Think of it as a line in your list of expected payments: nobody receives it.
+In the CRM a payment is an "invoice", and this is also your list of expected payments. An accepted [quote](#quotes-and-invoices) fills it in by itself. For other work, do it by hand:
 
 1. On the project, press **Invoice an amount** for each payment you agreed, such as a deposit and a balance. Type an amount or a percentage of the fee.
 2. It falls due after 30 days. For another date, open it, press **Edit fields** and change **Due date**.
@@ -145,7 +179,7 @@ The **Invoices** page shows what is late, due and paid. The project's **Invoices
 
 **Clients get no email from these invoices.** Within a minute `crm-payments` removes the client's address and turns off BottleCRM's automatic reminders, whose links would not open for clients anyway: Cloudflare Access protects the whole CRM. So don't press the buttons that send or remind.
 
-**Leave the Estimates and Recurring tabs alone.** The CRM's pages cannot delete what you create there, and a client who has some can't be deleted either. BottleCRM does not issue Italian electronic invoices: keep using your usual tool for estimates and invoices.
+**Leave the Recurring tab alone.** The CRM's pages cannot delete what you create there, and a client who has some can't be deleted either.
 
 ## The Monday summary
 
@@ -226,7 +260,7 @@ The storage protects a PC that is off. While the CRM runs it is open, like on an
 
 **What is not.** Clients and the emails you exchange with people are yours to delete. If someone asks you to erase their data, delete in this order:
 
-1. the payments, as in [Payments](#payments): a client who still has one can't be deleted;
+1. the quotes, with **Elimina** on their page, and the payments, as in [Payments](#payments): a client who still has one can't be deleted;
 2. the project, the contact, the account and the lead;
 3. the emails, including Monday summaries that name their project.
 
@@ -267,7 +301,7 @@ sudo docker compose pull --ignore-buildable && sudo docker compose up -d --wait
 
 Then sign out and ask for a sign-in link with another address of yours: no email must arrive.
 
-If BottleCRM's orange look is back afterwards, everything still works: the new version has moved its page template, and `theme.mjs` needs a fix.
+If BottleCRM's orange look is back afterwards, everything still works: the new version has moved its page template, and `theme.mjs` needs a fix. Open a quote and the PDF of an invoice too: `documents/` relies on BottleCRM's own records, so a new version could break them.
 
 **After a change to this folder or to `contact-intake`**, read it before applying it, as in the [site guide](../README.md#everyday-use):
 

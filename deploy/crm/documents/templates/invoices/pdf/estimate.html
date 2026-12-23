@@ -1,0 +1,64 @@
+{% extends "invoices/pdf/document.html" %}{% load documents %}
+{% block title %}Preventivo {{ estimate.estimate_number }}{% endblock %}
+{% block number %}Preventivo {{ estimate.estimate_number }}{% endblock %}
+{% block meta %}
+  <b>Preventivo {{ estimate.estimate_number }}</b>
+  <div>Data: {{ estimate.issue_date|date:"j F Y"|lower }}</div>
+  {% if estimate.expiry_date %}<div>Valido fino al {{ estimate.expiry_date|date:"j F Y"|lower }}</div>{% endif %}
+{% endblock %}
+{% block client %}{% include "invoices/pdf/client.html" with document=estimate %}{% endblock %}
+{% block body %}
+{% with rows=estimate.line_items.all extra=estimate.custom_fields currency=estimate.currency %}
+{% with rate=rows|same_price quantities=rows|counted %}
+  <div class="subject">{{ estimate.title }}</div>
+  {% if estimate.introduction %}<div>{{ estimate.introduction|linebreaksbr }}</div>{% endif %}
+
+  <div class="section">{% if extra.options %}Le opzioni in breve{% else %}Offerta{% endif %}</div>
+  <table class="rows">
+    <thead>
+      <tr>
+        <th style="width: 30%">{% if extra.options %}Opzione{% else %}Voce{% endif %}</th>
+        <th>Cosa comprende</th>
+        {% if quantities %}<th class="amount">{% if extra.kind == 'ore' %}Ore{% else %}Quantità{% endif %}</th>{% endif %}
+        <th class="amount">{% if extra.kind == 'ore' and rate %}Valore a {{ rate|price:currency }}/h{% else %}Importo{% endif %}</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td><b>{{ row.name }}</b></td>
+        <td>{{ row.description|linebreaksbr }}</td>
+        {% if quantities %}<td class="amount">{{ row.quantity|floatformat:"-2g" }}</td>{% endif %}
+        <td class="amount">
+          {% if rows|length == 1 and estimate.discount_amount %}
+          <span class="off"><s>{{ estimate.subtotal|price:currency }}</s></span>
+          <span class="off">{{ extra.discount_reason|default:"sconto" }} – {{ estimate.discount_amount|price:currency }}</span>
+          <b>{{ estimate.total_amount|price:currency }}</b>
+          {% else %}<b>{{ row.net_amount|price:currency }}</b>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+      {% if rows|length > 1 and not extra.options %}
+      {% if estimate.discount_amount %}
+      <tr><td colspan="{% if quantities %}3{% else %}2{% endif %}">Totale di listino</td><td class="amount"><s>{{ estimate.subtotal|price:currency }}</s></td></tr>
+      <tr><td colspan="{% if quantities %}3{% else %}2{% endif %}">{{ extra.discount_reason|default:"sconto"|capfirst }}</td><td class="amount">– {{ estimate.discount_amount|price:currency }}</td></tr>
+      {% endif %}
+      <tr class="total"><td colspan="{% if quantities %}3{% else %}2{% endif %}">Totale</td><td class="amount">{{ estimate.total_amount|price:currency }}</td></tr>
+      {% endif %}
+    </tbody>
+  </table>
+
+  {% if estimate.terms|points %}
+  <div class="section">Condizioni</div>
+  <table class="points">{% include "invoices/pdf/points.html" with text=estimate.terms %}</table>
+  {% endif %}
+  {% if texts.tax_note %}<div class="small">{{ texts.tax_note }}</div>{% endif %}
+
+  <div class="box">
+    <b>Come confermare</b><br>
+    {% if estimate.expiry_date %}Offerta valida fino al {{ estimate.expiry_date|date:"j F Y"|lower }}.{% endif %}
+    {% for label, line in estimate.terms|points %}{% if label == 'Come confermare' %}{{ line|capfirst }}{% endif %}{% endfor %}
+  </div>
+{% endwith %}
+{% endwith %}
+{% endblock %}

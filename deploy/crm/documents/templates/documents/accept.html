@@ -1,0 +1,32 @@
+{% extends "documents/page.html" %}{% load documents %}
+{% block title %}Preventivo {{ quote.estimate_number }} accettato{% endblock %}
+{% block head %}
+  <div>
+    <h1>Preventivo {{ quote.estimate_number }} accettato</h1>
+    <p class="muted">{{ quote.account.name }} · {{ quote.title }} · {{ amount }}</p>
+  </div>
+{% endblock %}
+{% block body %}
+<form class="narrow" method="post">
+  {% csrf_token %}
+  <div class="card">
+    <h2>Cosa viene creato</h2>
+    {% if quote.kind == 'ore' %}
+    <p>Il progetto «{{ quote.title }}» e una fattura per l'intero importo, da pagare prima di iniziare{% if not form.option %}: {{ quote.total_amount|money:quote.currency }}{% endif %}.</p>
+    {% else %}
+    <p>Il progetto «{{ quote.title }}» e due fatture: {% if form.option %}metà dell'importo{% else %}{{ halves.0|money:quote.currency }}{% endif %} all'avvio dei lavori e {% if form.option %}metà{% else %}{{ halves.1|money:quote.currency }}{% endif %} alla consegna.</p>
+    {% endif %}
+    <p class="hint">Dopo, il preventivo non si può più cambiare. Numero, data e scadenza delle fatture sì, nella pagina di ogni fattura.</p>
+  </div>
+  <div class="card">
+    {% if form.option %}{% include "documents/field.html" with field=form.option %}{% endif %}
+    <div class="grid">
+      {% for field in form.visible_fields %}{% if field.name != 'stamp' and field.name != 'option' %}{% include "documents/field.html" %}{% endif %}{% endfor %}
+    </div>
+    <br>
+    <label>{{ form.stamp }}{{ form.stamp.label }}</label>
+  </div>
+  <button class="btn main">Crea progetto e {% if quote.kind == 'ore' %}fattura{% else %}fatture{% endif %}</button>
+  <a class="btn" href="{% url 'quote' quote.pk %}">Annulla</a>
+</form>
+{% endblock %}
