@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 from invoices.models import Estimate, EstimateLineItem, Invoice
 
-from documents.numbers import issued_now, letters, quote_number
+from documents.numbers import count, dated, invoice_number, issued_now, letters, quote_number
 from documents.templatetags.documents import price
 
 
@@ -206,7 +206,7 @@ class AcceptForm(forms.Form):
 class IssueForm(forms.Form):
     """The number and dates an invoice is issued with, named like the fields of its page."""
 
-    number = forms.CharField(label="Numero", max_length=20)
+    number = forms.CharField(label="Numero", max_length=20, required=False)
     issued_on = forms.DateField(label="Data", widget=day())
     due_on = forms.DateField(label="Scadenza", widget=day())
 
@@ -216,7 +216,7 @@ class IssueForm(forms.Form):
         self.initial = issued_now(invoice)
 
     def clean_number(self):
-        number = self.cleaned_data["number"].strip()
+        number = self.cleaned_data["number"]
         same = Invoice.objects.filter(org=self.invoice.org, invoice_number=number)
         if same.exclude(pk=self.invoice.pk).exists():
             raise forms.ValidationError("Un'altra fattura ha già questo numero.")
@@ -226,6 +226,8 @@ class IssueForm(forms.Form):
         issued = self.cleaned_data["issued_on"]
         if issued > timezone.localdate():
             raise forms.ValidationError("Una fattura non può avere una data futura.")
+        if issued.year < 2000:
+            raise forms.ValidationError("Controlla l'anno.")
         return issued
 
     def clean(self):
@@ -233,6 +235,13 @@ class IssueForm(forms.Form):
         issued, due = data.get("issued_on"), data.get("due_on")
         if issued and due and due < issued:
             self.add_error("due_on", "È prima della data della fattura.")
+        number = data.get("number")
+        if issued and number == "":
+            data["number"] = invoice_number(dated(self.invoice, issued))
+        elif issued and number and (counted := count(number)) and counted[0] != issued.year:
+            self.add_error(
+                "number", f"Non è del {issued.year}: cancellalo e la fattura prende il prossimo."
+            )
         return data
 
 

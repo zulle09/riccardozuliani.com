@@ -27,7 +27,7 @@ from documents import fatturapa
 from documents import texts as standard
 from documents.fatturapa import STAMP, STAMP_ABOVE, STAMP_NAME
 from documents.forms import AcceptForm, IssueForm, LineFormSet, QuoteForm, TextsForm
-from documents.numbers import quote_number, typed_fields
+from documents.numbers import out_of_order, quote_number, typed_fields
 from documents.templatetags.documents import price
 
 KINDS = {"progetto": "Progetto", "ore": "Pacchetto ore"}
@@ -338,11 +338,21 @@ def start_work(quote, profile, stamp, days, start=None, delivery=None):
     )
 
 
+def find_invoice(request, pk):
+    """The invoice, locked, with what was just typed in its fields and payments.py has yet to see."""
+    found = get_object_or_404(Invoice.objects.select_for_update(), org=request.org, pk=pk)
+    if found.status not in ("Paid", "Cancelled") and (new := typed_fields(found)):
+        for name, value in new.items():
+            setattr(found, name, value)
+        found.save(update_fields=[*new, "updated_at"])
+    return found
+
+
 @page
 def invoice(request, pk):
     """What the electronic invoice still needs, and the number and dates it is issued with."""
     with transaction.atomic():
-        invoice = get_object_or_404(Invoice.objects.select_for_update(), org=request.org, pk=pk)
+        invoice = find_invoice(request, pk)
         form = IssueForm(request.POST or None, invoice=invoice)
         if request.method == "POST" and form.is_valid():
             # As if typed in the invoice's fields, which payments.py applies every minute.
@@ -358,6 +368,7 @@ def invoice(request, pk):
         "invoice": invoice,
         "form": form,
         "problems": problems,
+        "other": out_of_order(invoice),
         "late": (timezone.localdate() - invoice.issue_date).days > fatturapa.DAYS_TO_SEND,
         "client": fatturapa.client(invoice.account),
     }
@@ -367,7 +378,8 @@ def invoice(request, pk):
 @page
 @require_safe
 def invoice_xml(request, pk):
-    invoice = get_object_or_404(Invoice, org=request.org, pk=pk)
+    with transaction.atomic():
+        invoice = find_invoice(request, pk)
     if fatturapa.problems(invoice):
         return redirect("invoice", pk)
     code = get_random_string(5, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")

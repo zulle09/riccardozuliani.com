@@ -29,7 +29,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
-| `smoke-test.sh`, `fake-hostinger.py`, `fatturapa.xsd` | Test the whole path from form to lead, the quotes, the electronic invoice against the tax agency's official schema, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
+| `smoke-test.sh`, `fake-hostinger.py`, `invoice-test.py`, `fatturapa.xsd` | Test the whole path from form to lead, the quotes, the electronic invoice against the tax agency's official schema, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
 **Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
@@ -172,7 +172,7 @@ The 2 € stamp duty is added when an invoice is above 77.47 €. Untick it if y
 It is a file in the official format (XML), which reaches the client through the tax agency's exchange, the Sistema di Interscambio (SdI). The CRM writes it from the same invoice as the PDF, so the two always agree. On the invoice's page, press **Fattura elettronica**:
 
 1. **Da sistemare prima** lists what is missing or wrong, with a link to where you correct it: the SdI would refuse the file.
-2. **Numero e date** proposes the number and the date to issue it with. Press **Conferma**. The balance of a project is called `BOZZA-…` until then, because a number given in advance would leave a gap, or come before older invoices.
+2. **Numero e date** proposes the number and the date to issue it with. Press **Conferma**. An invoice with a later date, such as the balance of a project, is called `BOZZA-…` until then, because a number given in advance would leave a gap, or come before older invoices. The page also tells you when numbers and dates are not in the same order.
 3. **Scarica l'XML** gives you the file. The CRM doesn't send it yet: upload it in **Fatture e Corrispettivi**, on the tax agency's website, within 12 days of the invoice's date.
 
 What it covers, and what it doesn't:
@@ -186,7 +186,7 @@ What it covers, and what it doesn't:
 In the CRM a payment is an "invoice" (*fattura*), and this is also your list of expected payments. An accepted [quote](#quotes-and-invoices) fills it in by itself. For other work, do it by hand:
 
 1. On the project, press **Fattura un importo** for each payment you agreed, such as a deposit and a balance. Type an amount or a percentage of the fee, the Italian way: `1.500` or `1234,50`.
-2. It falls due after 30 days. For another date, open it, press **Modifica campi** and change **Scadenza**.
+2. It has today's date and falls due after 30 days. For another date, open it, press **Modifica campi** and change **Scadenza**. If you will invoice it later, change **Data** too: it becomes a `BOZZA-…`, and gets its number when you [issue it](#the-electronic-invoice).
 3. When the money arrives, press **Registra** on its page. For part of it, type the amount first.
 
 The **Fatture** page shows what is late, due and paid. The project's **Fatture** tab shows how much of the fee is covered.

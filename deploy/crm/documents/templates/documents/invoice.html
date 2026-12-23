@@ -25,7 +25,8 @@
     {% csrf_token %}
     <h2>Numero e date</h2>
     <div class="grid">{% for field in form %}{% include "documents/field.html" %}{% endfor %}</div>
-    <p class="hint">Li usano sia la fattura elettronica sia il PDF.{% if late and not problems %} La data è di più di 12 giorni fa: la fattura elettronica andava già inviata.{% endif %}</p>
+    <p class="hint">Li usano sia la fattura elettronica sia il PDF. Senza numero, la fattura prende il prossimo.{% if late and not problems %} La data è di più di 12 giorni fa: la fattura elettronica andava già inviata.{% endif %}</p>
+    {% if other %}<p class="hint">I numeri non seguono le date: {{ other.invoice_number }} è del {{ other.issue_date|date:"j F Y"|lower }}. Se questa fattura non è ancora stata inviata, metti la data di oggi, cancella il numero e conferma.</p>{% endif %}
     <br>
     <button class="btn">Conferma</button>
   </form>

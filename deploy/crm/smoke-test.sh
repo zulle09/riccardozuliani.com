@@ -570,7 +570,9 @@ InvoiceTemplate.objects.filter(org=org).delete()
 person.delete()
 client.delete()
 PY
-docker compose exec -T crm-backend cat /tmp/invoice.xml > "$backup/invoice.xml"
+docker compose exec -T crm-backend python - < invoice-test.py
+docker compose cp crm-backend:/tmp/invoices "$backup/invoices"
+docker compose cp crm-backend:/tmp/invoice.xml "$backup/invoices/"
 # The official schema asks for the one of signatures, which these invoices don't have.
 cp fatturapa.xsd "$backup/"
 cat > "$backup/xmldsig-core.xsd" <<'XSD'
@@ -578,7 +580,7 @@ cat > "$backup/xmldsig-core.xsd" <<'XSD'
   <element name="Signature"/>
 </schema>
 XSD
-xmllint --nonet --noout --schema "$backup/fatturapa.xsd" "$backup/invoice.xml"
+xmllint --nonet --noout --schema "$backup/fatturapa.xsd" "$backup"/invoices/*.xml
 docker compose logs crm-backend | grep '/direct'
 if docker compose logs crm-backend | grep '/inner-'; then exit 1; fi
 retention

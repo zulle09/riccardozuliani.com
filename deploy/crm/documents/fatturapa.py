@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from documents import texts
+from documents.numbers import DRAFT, count
 from documents.templatetags.documents import points
 
 NAMESPACE = "http://ivaservizi.agenziaentrate.gov.it/docs/xsd/fatture/v1.2"
@@ -24,6 +25,14 @@ REASONS = [f"Operazione senza IVA e compenso non soggetto a ritenuta d'acconto. 
 DAYS_TO_SEND = 12  # From the date of the invoice.
 # Where each thing is typed in the CRM.
 MINE, TEXTS = "/settings/organization/edit", "/preventivi/testi"
+
+# Letters that Unicode doesn't take apart into a plain one and an accent.
+LETTERS = str.maketrans(
+    dict(zip("’‘“”–—đĐłŁıħĦ", "''\"\"--dDlLihH")) | {"…": "...", "€": "EUR", "œ": "oe", "Œ": "OE"}
+)
+# As the schema wants an address, except the SdI's own, which it refuses.
+ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+PEC = rf"{ATOM}(\.{ATOM})*@(?!pec\.fatturapa\.it$)[a-z0-9-]+(\.[a-z0-9-]+)+"
 
 ET.register_namespace("p", NAMESPACE)
 
@@ -54,7 +63,7 @@ def is_iban(iban):
 
 def seller(org):
     """What the CRM's settings say about Riccardo, each thing from where it is typed for the PDFs."""
-    codes = re.findall(r"\b[0-9A-Z]{11,16}\b", org.tax_id.upper())
+    codes = re.findall(r"\b(?:IT(?=\d{11}\b))?([0-9A-Z]{11,16})\b", org.tax_id.upper())
     payment = {label.upper(): line for label, line in points(texts.load(org)["payment_details"])}
     return {
         "name": org.company_name.strip(),
@@ -77,12 +86,13 @@ def lines(invoice):
     for line in invoice.line_items.all():
         words = [line.name or "", line.description if line.description != line.name else ""]
         text = ", ".join(filter(None, map(str.strip, words)))
-        gross = (line.quantity * line.unit_price).quantize(Decimal("0.01"))
-        rows.append((text, line.quantity, line.unit_price, gross))
-        if line.net_amount != gross:
-            rows.append(("Sconto", 1, line.net_amount - gross, line.net_amount - gross))
-    if invoice.discount_amount:
-        rows.append(("Sconto", 1, -invoice.discount_amount, -invoice.discount_amount))
+        rows.append((text, line.quantity, line.unit_price, line.subtotal))
+        if less := line.net_amount - line.subtotal:
+            rows.append(("Sconto", 1, less, less))
+    # From the total, because BottleCRM rounds it and the discount each on its own.
+    before = invoice.total_amount - invoice.tax_amount - invoice.shipping_amount
+    if invoice.discount_amount and (less := before - sum(row[3] for row in rows)):
+        rows.append(("Sconto", 1, less, less))
     return rows
 
 
@@ -100,8 +110,14 @@ def problems(invoice):
         (not me["name"], "Manca la tua ragione sociale.", MINE),
         (not me["vat"], "Manca la tua partita IVA, o ha una cifra sbagliata.", MINE),
         (not me["cf"], "Manca il tuo codice fiscale, o ha un carattere sbagliato.", MINE),
+        (me["name"] and not writable(me["name"], org), "Il tuo nome o indirizzo ha lettere non latine.", MINE),
         (not is_iban(me["iban"]), "Manca l'IBAN nei dati per il pagamento, o è sbagliato.", TEXTS),
         *((missing, f"Il tuo indirizzo: {text}", MINE) for missing, text in address_gaps(org)),
+        (
+            not writable(account.name, account),
+            "Il nome o l'indirizzo del cliente ha lettere non latine, che il formato non accetta.",
+            theirs,
+        ),
         (not italian, "Il cliente è all'estero: queste fatture non sono ancora previste.", theirs),
         (
             italian and not (them["vat"] or them["cf"]),
@@ -124,14 +140,12 @@ def problems(invoice):
             theirs,
         ),
         (
-            len(them["sdi"]) != 6 and not re.fullmatch(r"[A-Z0-9]{7}", them["sdi"]),
-            "Il codice destinatario del cliente deve avere 7 caratteri.",
+            len(them["sdi"]) != 6 and not re.fullmatch(r"(?!X{7})[A-Z0-9]{7}", them["sdi"]),
+            "Il codice destinatario del cliente è sbagliato: ha 7 caratteri, e XXXXXXX è per l'estero.",
             theirs,
         ),
         (
-            # The SdI refuses its own addresses.
-            them["pec"]
-            and not re.fullmatch(r"[^@\s]+@(?!pec\.fatturapa\.it$)[^@\s]+\.[^@\s]+", them["pec"].lower()),
+            them["pec"] and (len(them["pec"]) > 256 or not re.fullmatch(PEC, them["pec"].lower())),
             "La PEC del cliente è sbagliata.",
             theirs,
         ),
@@ -154,20 +168,30 @@ def problems(invoice):
         ),
         (
             not re.fullmatch(r"(?=.*\d)[ -~]{1,20}", invoice.invoice_number)
-            or invoice.invoice_number.startswith("BOZZA-"),
+            or invoice.invoice_number.startswith(DRAFT),
             "La fattura non ha ancora un numero definitivo: confermalo qui sotto.",
             here,
         ),
         (invoice.issue_date > today, "La data è nel futuro: confermala qui sotto.", here),
+        (
+            invoice.issue_date.year < 2000 or (invoice.due_date or today) < invoice.issue_date,
+            "La data o la scadenza è sbagliata: correggila qui sotto.",
+            here,
+        ),
+        (
+            (counted := count(invoice.invoice_number)) and counted[0] != invoice.issue_date.year,
+            "Il numero e la data sono di anni diversi: correggili qui sotto.",
+            here,
+        ),
     ]
     return [(text, where) for wrong, text, where in checks if wrong]
 
 
 def address_gaps(place):
     return [
-        (not (place.address_line or "").strip(), "manca la via."),
+        (not plain(place.address_line or "", 60), "manca la via."),
         (not re.fullmatch(r"\d{5}", (place.postcode or "").strip()), "il CAP ha 5 cifre."),
-        (not (place.city or "").strip(), "manca il comune."),
+        (not plain(place.city or "", 60), "manca il comune."),
         (
             not re.fullmatch(r"[A-Za-z]{2}", (place.state or "").strip()),
             "la provincia si scrive con la sigla, come TV.",
@@ -177,11 +201,16 @@ def address_gaps(place):
 
 def plain(text, length):
     """The text with only the characters the format takes, on one line."""
-    text = text.translate(
-        str.maketrans({"’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", "€": "EUR"})
-    )
+    text = unicodedata.normalize("NFC", text).translate(LETTERS)
     text = "".join(c if c <= "ÿ" else unicodedata.normalize("NFKD", c) for c in text)
+    text = "".join(c for c in text if c.isprintable() or c.isspace())
     return " ".join(text.encode("latin-1", "ignore").decode("latin-1").split())[:length]
+
+
+def writable(name, place):
+    """Whether there is a name, and `plain` loses no letter of it or of the address."""
+    text = unicodedata.normalize("NFC", f"{name} {place.address_line} {place.city}")
+    return plain(name, 80) and all(plain(c, 9) for c in text if c.isalpha())
 
 
 def address(place):
