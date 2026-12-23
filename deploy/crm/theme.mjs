@@ -10,12 +10,12 @@ const start = '<!-- theme.html -->';
 const end = '<!-- /theme.html -->';
 // The end of the head in the page template. The same file can hold other templates.
 const head = /<\/head>(?=.{0,99}data-sveltekit-preload-data)/s;
-let html = '';
+let theme = '';
 
 try {
   const logo = `data:image/svg+xml;base64,${await readFile('/logo.svg', 'base64')}`;
-  const theme = await readFile('/theme.html', 'utf8');
-  html = start + theme.replaceAll('{{logo}}', logo) + end;
+  theme = (await readFile('/theme.html', 'utf8')).replaceAll('{{logo}}', logo);
+  const html = start + theme + end;
   // Written so that it is the same text in any kind of JavaScript string.
   const escaped = html.replace(
     /["'`$\\\n\r]/g,
@@ -38,4 +38,4 @@ try {
 }
 
 const { server } = await import(`${build}/index.js`);
-addQuotes(server, html);
+addQuotes(server, theme);

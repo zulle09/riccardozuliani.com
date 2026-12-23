@@ -448,7 +448,7 @@ for path in ("/preventivi", "/preventivi/testi"):
         assert (status, headers["Location"]) == (303, "/login"), (path, cookies, status)
 status, headers, page = call("/preventivi", cookies=EXPIRED)
 assert status == 200 and "jwt_access=" in str(headers.get_all("Set-Cookie"))
-assert b"<!-- theme.html -->" in page
+assert b"crm-theme" in page  # theme.html
 assert call("/invoices/estimates")[1]["Location"] == "/preventivi"
 assert call("/preventivi/../api/leads/")[0] == 404
 assert urllib.request.urlopen(f"{CRM}/login").status == 200
