@@ -1,0 +1,25 @@
+{% extends "documents/page.html" %}{% load documents %}
+{% block title %}Preventivo {{ quote.estimate_number }}{% endblock %}
+{% block head %}
+  <div>
+    <h1>Preventivo {{ quote.estimate_number }}</h1>
+    <p class="muted">{{ kind_name }} · Accettato il {{ quote.accepted_at|date:"j F Y"|lower }}</p>
+  </div>
+  <div class="actions">
+    <form method="post" action="{% url 'duplicate-quote' quote.pk %}">{% csrf_token %}<button class="btn">Duplica</button></form>
+    <form method="post" action="{% url 'delete-quote' quote.pk %}" onsubmit="return confirm('Eliminare il preventivo? Il progetto e le fatture restano.')">{% csrf_token %}<button class="btn bad">Elimina</button></form>
+    <a class="btn main" href="{% url 'quote-pdf' quote.pk %}" target="_blank">Apri il PDF</a>
+  </div>
+{% endblock %}
+{% block body %}
+<div class="card narrow">
+  <p><b>{{ quote.title }}</b><br>{{ quote.account.name }} · {{ amount }}{% if chosen %} · opzione «{{ chosen.name }}»{% endif %}</p>
+  {% if quote.project %}
+  <br>
+  <p><a href="/projects/{{ quote.project.pk }}">Progetto {{ quote.project.name }}</a></p>
+  {% for invoice in quote.project.invoices.all|dictsort:"due_date" %}
+  <p><a href="/invoices/{{ invoice.pk }}">{{ invoice.invoice_title }}</a>, {{ invoice.total_amount|money:invoice.currency }}, entro il {{ invoice.due_date|date:"j F Y"|lower }}{% if invoice.status == 'Paid' %}, pagata{% endif %}</p>
+  {% endfor %}
+  {% endif %}
+</div>
+{% endblock %}

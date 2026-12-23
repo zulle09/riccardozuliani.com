@@ -1,0 +1,17 @@
+<div class="line">
+  {% for field in line.hidden_fields %}{{ field }}{% endfor %}
+  {% include "documents/field.html" with field=line.name %}
+  {% include "documents/field.html" with field=line.description %}
+  <div class="grid">
+    <div class="field">
+      <label for="{{ line.quantity.id_for_label }}">{% if quote.kind == 'ore' %}Ore{% else %}Quantità{% endif %}</label>
+      {{ line.quantity }}{{ line.quantity.errors }}
+    </div>
+    <div class="field">
+      <label for="{{ line.unit_price.id_for_label }}">{% if quote.kind == 'ore' %}Prezzo all'ora{% else %}Prezzo{% endif %}</label>
+      {{ line.unit_price }}{{ line.unit_price.errors }}
+    </div>
+    <div class="sum"></div>
+    <div class="field"><label class="btn bad">{{ line.DELETE }}Togli</label></div>
+  </div>
+</div>
