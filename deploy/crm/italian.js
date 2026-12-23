@@ -61,10 +61,7 @@
     'td.v2-table-primary, td:first-child > div:not([class]), .v2-avatar, .goal-name, ' +
     '.person-name, .tb-name, .v2-cal-chip-text, .about, .description, .note, .comment';
 
-  const lookUp = (text, { selector, exact, patterns }, isIn, again) => {
-    const isHere = () => !selector || isIn(selector);
-    if (exact.has(text) && isHere()) return exact.get(text);
-    if (text.length > 500) return;
+  const fill = (text, { patterns }, isHere, again) => {
     for (const { test, names, italian, longest } of patterns) {
       const match = text.includes(longest) && test.exec(text);
       if (!match) continue;
@@ -85,13 +82,19 @@
   // The Italian for the whole content of a text node or attribute, or the same text without one.
   const translate = (content, path = '/', isIn = () => false) => {
     const isTyped = isIn(typed);
+    const here = scopes.filter(
+      (scope) => (!scope.path || path.startsWith(scope.path)) && (!isTyped || scope.selector),
+    );
     const again = (text) => {
-      for (const scope of scopes) {
-        if ((scope.path && !path.startsWith(scope.path)) || (isTyped && !scope.selector)) continue;
-        const found = lookUp(text, scope, isIn, again);
+      const isHere = ({ selector }) => !selector || isIn(selector);
+      // First the whole texts: "Edit goal" is not "Edit {name}".
+      const whole = here.find((scope) => scope.exact.has(text) && isHere(scope));
+      if (whole) return whole.exact.get(text);
+      if (text.length > 500) return text;
+      for (const scope of here) {
+        const found = fill(text, scope, () => isHere(scope), again);
         if (found !== undefined) return found;
       }
-      if (text.length > 500) return text;
       // "Draft · due tomorrow", ", last week", "(no account)", "Status:"
       if (text.includes(' · ')) return text.split(' · ').map(again).join(' · ');
       const [, before, inside, after] = /^([·,(+−-]? ?)(.*?)( ?[·,:)]?)$/s.exec(text);

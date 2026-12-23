@@ -3457,7 +3457,7 @@
     "Moved item to the end of the list": "Scheda spostata alla fine della colonna",
     "Moved item to the beginning of the list": "Scheda spostata all'inizio della colonna",
     "Stopped dragging item": "Trascinamento terminato",
-    "Tab to one the items and press {keys} to start dragging it": "Raggiungi una scheda con Tab e premi {keys} per iniziare a trascinarla",
+    "Tab to one the items and press space-bar or enter to start dragging it": "Raggiungi una scheda con Tab e premi Spazio o Invio per iniziare a trascinarla",
     "This is a disabled drag and drop list": "In questa colonna il trascinamento è disattivato",
     "The macro changed nothing on this ticket. Everyone this macro assigns is deactivated, so the assignees were left as they were.": "La macro non ha cambiato nulla in questo ticket. Le persone indicate nella macro sono tutte disattivate, quindi gli assegnatari non sono cambiati.",
     "The macro changed nothing on this ticket. Every tag this macro adds is archived, so no tags were added.": "La macro non ha cambiato nulla in questo ticket. I tag della macro sono tutti archiviati, quindi non ne è stato aggiunto nessuno.",

@@ -50,10 +50,16 @@ test('texts, amounts and dates become Italian', async () => {
 
 test('the most specific place wins, and names that people typed stay as they are', async () => {
   const { crmItalian } = await load({
-    '*': { Support: 'Assistenza', Sent: 'Inviato', '{n} days late': '{n} giorni di ritardo', 'Edit {t}': 'Modifica {t}' },
-    '/invoices': { Sent: 'Inviata' },
+    '*': {
+      Support: 'Assistenza',
+      Sent: 'Inviato',
+      '{n} days late': '{n} giorni di ritardo',
+      'Edit {t}': 'Modifica {t}',
+      'Choose a client': 'Scegli un cliente',
+    },
+    '/invoices': { Sent: 'Inviata', 'Choose {plan}': 'Scegli {plan}' },
     '/invoices .v2-pill': { Sent: 'Emessa' },
-    '.v2-record-title': { 'New project': 'Nuovo progetto' },
+    '.v2-record-title': { 'New project': 'Nuovo progetto', 'Edit {name}': 'Modifica {name}' },
   });
   const pill = (selector) => selector === '.v2-pill';
   const title = (selector) => selector.includes('.v2-record-title');
@@ -62,7 +68,9 @@ test('the most specific place wins, and names that people typed stay as they are
   assert.equal(crmItalian('Sent', '/invoices/1', pill), 'Emessa');
   assert.equal(crmItalian('Sent · 3 days late', '/leads'), 'Inviato · 3 giorni di ritardo');
   assert.equal(crmItalian('Edit Support', '/leads'), 'Modifica Assistenza');
+  assert.equal(crmItalian('Choose a client', '/invoices/new'), 'Scegli un cliente');
   assert.equal(crmItalian('Support', '/projects/1', title), 'Support');
+  assert.equal(crmItalian('Edit Support', '/projects/1', title), 'Modifica Support');
   assert.equal(crmItalian('New project', '/projects/new', title), 'Nuovo progetto');
 });
 

@@ -75,7 +75,7 @@ Follow "Connect the CRM and the form" in the [site guide](../README.md#connect-t
 
 ### 4. Connect the form
 
-1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. That is also where the CRM writes to you about new requests, as the privacy notice says.
+1. Open `https://crm.riccardozuliani.com`, sign in with `info@riccardozuliani.com` and create the organization. Call it `MyCRM`: the menu shows that name at the top. The address is also where the CRM writes to you about new requests, as the privacy notice says.
 2. On the PC, run `sudo ./simplify.sh`. It sets euros and Italian time, and takes seven sections out of the menu: **Pipeline** (deals), **Obiettivi** (goals), **Attività** (tasks), **Ticket**, **Knowledge base**, **Documenti** and **Ore** (time). You can turn any of them on again in the CRM's settings. Do this before you create projects: the CRM starts in dollars, and a project's currency can't change once it has invoices.
 3. **Impostazioni → Raccolta lead → Nuovo webhook**: name `Website`, **I lead arrivano da** on **Qualsiasi strumento che invia JSON o un modulo**, **Registra l'origine come** on **Modulo web**. The CRM shows the address and the key only once.
 4. On the webhook's page, choose yourself under **Responsabile di ogni nuovo lead**. Without an owner the leads arrive but you get no email.
@@ -302,7 +302,7 @@ BottleCRM exists in English only. Its code is not changed: a script in every pag
 
 - Copy the English as it is in the page's code (right click, **Inspect**): titles in capitals are often written normally there. A sentence interrupted by a link or by bold text needs a line for each piece.
 - `{n}` stands for a number, `{t}` for a text that is translated in turn, and any other name, such as `{name}`, for something to leave as it is. Two of a kind are `{n1}` and `{n2}`.
-- A text that needs another word in one place goes in the block of that page's address, of a CSS selector, or of both, such as `"/invoices .v2-pill"`. The longest one wins. Where the CRM shows names and notes, such as the title of a page, only the blocks with a selector count, so that a project called "Support" keeps its name.
+- A text that needs another word in one place goes in the block of that page's address, of a CSS selector, or of both, such as `"/invoices .v2-pill"`. The longest one wins, but a whole text always wins over one with braces. Where the CRM shows names and notes, such as the title of a page, only the blocks with a selector count, so that a project called "Support" keeps its name.
 - The texts of the emails are in the `TEXTS` list of `italian_emails.py`. There, every name in braces is kept as it is, and each can appear only once in a text.
 
 The tests of the pull request find a line written twice or a part in braces that is missing. Then [apply the change](#daily-use).
