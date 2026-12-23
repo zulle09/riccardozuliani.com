@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 from invoices.models import Estimate, EstimateLineItem
 
-from documents.numbers import quote_number
+from documents.numbers import letters, quote_number
 from documents.templatetags.documents import price
 
 
@@ -108,8 +108,12 @@ class QuoteForm(forms.ModelForm):
     def save(self, commit=True):
         quote = self.instance
         account, _, contact = self.cleaned_data["client"].partition(":")
+        before = letters(quote.account)
         quote.account_id, quote.contact_id = account, contact or None
-        quote.estimate_number = quote.estimate_number or quote_number(quote.org, quote.account)
+        if not quote.estimate_number:
+            quote.estimate_number = quote_number(quote)
+        elif quote.estimate_number.endswith(f"-{before}"):
+            quote.estimate_number = quote.estimate_number.removesuffix(before) + letters(quote.account)
         quote.discount_type = "FIXED"
         quote.custom_fields = quote.custom_fields | {
             name: self.cleaned_data[name] for name in self.EXTRA
@@ -122,6 +126,13 @@ class QuoteForm(forms.ModelForm):
         return super().save(commit)
 
 
+class Lines(forms.CharField):
+    """A line break counts as one character, as it does while typing."""
+
+    def to_python(self, value):
+        return super().to_python(value).replace("\r\n", "\n")
+
+
 class LineForm(forms.ModelForm):
     class Meta:
         model = EstimateLineItem
@@ -132,6 +143,7 @@ class LineForm(forms.ModelForm):
             "quantity": "Quantità",
             "unit_price": "Prezzo",
         }
+        field_classes = {"description": Lines}
         widgets = {
             "description": text(3, maxlength=500),
             "quantity": forms.NumberInput(attrs={"min": 0, "step": "0.01"}),
@@ -151,6 +163,8 @@ class LineFormSet(
         Estimate, EstimateLineItem, form=LineForm, extra=0, min_num=1, validate_min=True
     )
 ):
+    default_error_messages = {"too_few_forms": "Serve almeno una voce."}
+
     def total(self):
         return sum(
             form.cleaned_data["quantity"] * form.cleaned_data["unit_price"]
@@ -168,7 +182,7 @@ class AcceptForm(forms.Form):
     days = forms.IntegerField(label="Giorni per pagare", min_value=0, max_value=365)
     due = forms.DateField(label="Da pagare entro, prima dell'avvio", widget=day())
     stamp = forms.BooleanField(
-        label="Aggiungi 2 € di marca da bollo a ogni fattura", required=False
+        label="Aggiungi 2 € di marca da bollo alle fatture sopra 77,47 €", required=False
     )
 
     def __init__(self, *args, hours, options, currency, **kwargs):

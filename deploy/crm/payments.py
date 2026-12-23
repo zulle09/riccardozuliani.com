@@ -82,7 +82,7 @@ def update_invoices(org):
         client_email="", auto_send=False
     )
     today = timezone.localdate()
-    for pk in open_invoices(org).values_list("pk", flat=True):
+    for pk in open_invoices(org).order_by("created_at").values_list("pk", flat=True):
         with transaction.atomic():
             # Read again under a lock: it may have been paid or cancelled meanwhile.
             invoice = open_invoices(org).select_for_update().filter(pk=pk).first()
@@ -100,9 +100,9 @@ def update_invoices(org):
                 }
             fields = invoice.custom_fields or {}
             typed = (fields.get("number") or "").strip()[:50]
-            # Without the client's letters it comes from a recurring invoice, made in crm-worker.
-            if re.fullmatch(r"F-\d{4}-\d+", invoice.invoice_number):
-                typed = invoice_number(org, invoice.account)
+            # A recurring invoice, made in crm-worker, starts without the client's letters.
+            if not typed and re.fullmatch(r"F-\d{4}-\d+", invoice.invoice_number):
+                typed = invoice_number(invoice)
             same = Invoice.objects.filter(org=org, invoice_number=typed)
             if typed and not same.exists():
                 new["invoice_number"] = typed

@@ -4,7 +4,7 @@
 {% block meta %}
   <b>Fattura {{ invoice.invoice_number }}</b>
   <div>Data: {{ invoice.issue_date|date:"j F Y"|lower }}</div>
-  <div>Scadenza: {{ invoice.due_date|date:"j F Y"|lower }}</div>
+  <div>{% if invoice.status == 'Cancelled' %}Annullata{% else %}Scadenza: {{ invoice.due_date|date:"j F Y"|lower }}{% endif %}</div>
 {% endblock %}
 {% block client %}{% include "invoices/pdf/client.html" with document=invoice %}{% endblock %}
 {% block body %}
@@ -31,11 +31,11 @@
       <tr><td colspan="3">Totale</td><td class="amount">{{ invoice.total_amount|money:currency }}</td></tr>
       <tr><td colspan="3">Già pagato</td><td class="amount">– {{ invoice.amount_paid|money:currency }}</td></tr>
       {% endif %}
-      <tr class="total"><td colspan="3">Totale da pagare</td><td class="amount">{{ invoice.amount_due|money:currency }}</td></tr>
+      <tr class="total"><td colspan="3">{% if invoice.status == 'Cancelled' %}Importo annullato{% else %}Totale da pagare{% endif %}</td><td class="amount">{{ invoice.amount_due|money:currency }}</td></tr>
     </tbody>
   </table>
   {% if texts.tax_note %}<div class="small">{{ texts.tax_note }}</div>{% endif %}
-  {% if invoice.amount_due %}
+  {% if invoice.amount_due and invoice.status != 'Cancelled' %}
   <div class="section">Pagamento</div>
   <table class="points">
     <tr><td>Entro il</td><td>{{ invoice.due_date|date:"j F Y"|lower }}, con bonifico bancario</td></tr>
@@ -45,7 +45,7 @@
   {% endif %}
 
   {% if invoice.notes %}<div class="section">Note</div><div>{{ invoice.notes|linebreaksbr }}</div>{% endif %}
-  {% if invoice.terms %}<div class="section">Condizioni</div><table class="points">{% include "invoices/pdf/points.html" with text=invoice.terms %}</table>{% endif %}
+  {% if invoice.terms|points %}<div class="section">Condizioni</div><table class="points">{% include "invoices/pdf/points.html" with text=invoice.terms %}</table>{% endif %}
   <div class="small">Copia di cortesia: ai fini fiscali vale la fattura elettronica trasmessa tramite il Sistema di Interscambio.</div>
 {% endwith %}
 {% endblock %}

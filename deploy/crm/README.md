@@ -125,7 +125,7 @@ The sign-in page answers a refused address with the same "check your email" mess
 
 This is the way for work without a quote. With one, convert the lead, then write the [quote](#quotes-and-invoices): it creates the project when the client accepts.
 
-1. While you are still talking, keep the request as a lead. Convert it only when the work is agreed: leads expire by themselves, clients don't.
+1. While you are still talking, keep the request as a lead. Convert it only when the work is agreed, or when you write a quote: leads expire by themselves, clients don't.
 2. On the lead, **Convert lead**. It creates an account (the client) and a contact, and can't be undone.
 3. **Projects → New project**: choose the account, billing **Fixed fee**, and the agreed price under **Fixed fee**.
 4. Keep the project's status up to date with **Edit**. The **Projects** page lists them all with their status.
@@ -138,7 +138,7 @@ Under **Invoices**, the **Estimates** tab opens pages made for you, in Italian: 
 
 **Before the first one**, fill in what every document repeats:
 
-1. **Settings → Organization**: your name, address, codice fiscale (in the tax ID field, written as you want to read it, such as `C.F. …`, and later `P.IVA …`), email and phone.
+1. **Settings → Organization**: your name under **Legal name** (a PDF without it says that it is missing), address, codice fiscale (in the tax ID field, written as you want to read it, such as `C.F. …`, and later `P.IVA …`), email and phone.
 2. **Preventivi → Testi fissi**: the usual conditions of projects and of hours packages, the tax note, and the IBAN. They stay in the CRM's encrypted storage. Don't put them in this repository, which is public.
 3. For each client, address and **P.IVA, C.F. e PEC** on the client's page.
 
@@ -156,6 +156,8 @@ Under **Invoices**, the **Estimates** tab opens pages made for you, in Italian: 
 | Hours package | The whole amount, to be paid before the work starts |
 
 The 2 € stamp duty is added when an invoice is above 77.47 €. Untick it if you don't charge it to the client. After that the quote can't be changed, only duplicated or deleted.
+
+**When someone who wrote through the form says no**, and you have no other work with them, delete the quote, then the contact and the account. Only requests expire by themselves, and the privacy notice promises 24 months.
 
 **Invoices.** The PDF is on the invoice's page. It says *Fattura*, but it is a courtesy copy: in Italy the invoice that counts for tax is the electronic one, sent through the Sistema di Interscambio with your usual tool. BottleCRM can't send it. So:
 

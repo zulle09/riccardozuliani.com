@@ -1,4 +1,4 @@
-{% load i18n documents %}{% language "it" %}{% standard_texts org as texts %}<!DOCTYPE html>
+{% load i18n documents %}{% language "it" %}{% standard_texts org as texts %}{% with sender=org.company_name|default:"Manca la ragione sociale" %}<!DOCTYPE html>
 <html lang="it">
 <head>
 <meta charset="utf-8">
@@ -81,7 +81,7 @@
   .rows td { padding: 0.8mm 2.1mm; vertical-align: middle; }
   .rows .amount { text-align: right; white-space: nowrap; }
   .rows .total td { background: #e2f1ec; border-top: 0.9pt solid #16161a; font-weight: bold; }
-  .rows .off { font-size: 7.5pt; color: #5c5c66; display: block; }
+  .rows .off { font-size: 7.5pt; color: #5c5c66; display: block; white-space: normal; width: 36mm; margin-left: auto; }
   .points td { vertical-align: top; }
   .points td:first-child { width: 34mm; padding-right: 4mm; font-weight: bold; }
   .points tr:last-child td { border-bottom: none; }
@@ -97,7 +97,7 @@
 </head>
 <body>
 <header
-  data-sender="{{ org.company_name|default:org.name }} · Sviluppo Software e Soluzioni AI{% if org.address_line %} · {{ org.address_line }}, {{ org.postcode }} {{ org.city }}{% if org.state %} ({{ org.state }}){% endif %}{% endif %}"
+  data-sender="{{ sender }} · Sviluppo Software e Soluzioni AI{% if org.address_line %} · {{ org.address_line }}, {{ org.postcode }} {{ org.city }}{% if org.state %} ({{ org.state }}){% endif %}{% endif %}"
   data-number="{% block number %}{% endblock %}">
   <div class="top">
     <div class="who">
@@ -106,7 +106,7 @@
         <rect x="72" y="28" width="11" height="44" fill="#0f8b6e"/>
       </svg>
       <div>
-        <div class="name">{{ org.company_name|default:org.name }}</div>
+        <div class="name">{{ sender }}</div>
         <div class="line">Sviluppo Software e Soluzioni AI</div>
       </div>
     </div>
@@ -121,4 +121,4 @@
 {% block client %}{% endblock %}
 {% block body %}{% endblock %}
 </body>
-</html>{% endlanguage %}
+</html>{% endwith %}{% endlanguage %}

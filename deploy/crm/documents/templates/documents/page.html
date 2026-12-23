@@ -157,5 +157,19 @@
 </div>
 {# The theme switch waits for this element, which Svelte adds to BottleCRM's own pages. #}
 <div id="svelte-announcer" hidden></div>
+<script>
+  // A double click would send the form twice, and save a second quote.
+  (() => {
+    let sent = false;
+    const ready = () => { sent = false; };
+    addEventListener('pageshow', ready);
+    document.addEventListener('submit', (event) => {
+      if (event.defaultPrevented) return;
+      if (sent) return event.preventDefault();
+      sent = true;
+      setTimeout(ready, 5000);
+    });
+  })();
+</script>
 </body>
 </html>

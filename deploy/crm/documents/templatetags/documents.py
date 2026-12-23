@@ -4,6 +4,7 @@ from django.utils.formats import number_format
 from documents import texts
 
 register = template.Library()
+CONFIRM = "Come confermare"
 
 
 @register.filter
@@ -23,8 +24,17 @@ def price(amount, currency="EUR"):
 def points(text):
     """The lines of `text`, each with the label it starts with: "Compresi: 60 giorni di garanzia".
 
-    A label with nothing after it is left out.
+    A label with nothing after it is left out, and so is "Come confermare", which has its own box.
     """
+    return [row for row in labelled(text) if row[0] != CONFIRM]
+
+
+@register.filter
+def confirmation(text):
+    return " ".join(line for label, line in labelled(text) if label == CONFIRM)
+
+
+def labelled(text):
     rows = []
     for line in filter(None, map(str.strip, (text or "").splitlines())):
         label, colon, rest = line.partition(":")

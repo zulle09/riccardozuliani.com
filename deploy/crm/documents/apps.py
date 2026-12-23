@@ -10,7 +10,7 @@ class Documents(AppConfig):
 
         from documents.numbers import invoice_number
 
-        Invoice.generate_invoice_number = lambda self: invoice_number(self.org, self.account)
+        Invoice.generate_invoice_number = invoice_number
         # The name of the file the client receives. BottleCRM's is "Invoice_...".
         pdf.generate_invoice_filename = lambda invoice: (
             f"Fattura {invoice.invoice_number}.pdf".replace("/", "-")

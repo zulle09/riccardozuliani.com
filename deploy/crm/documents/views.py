@@ -186,15 +186,16 @@ def duplicate(request, pk):
     lines = list(quote.line_items.all())
     today = timezone.localdate()
     with transaction.atomic():
-        copy = Estimate.objects.create(
+        copy = Estimate(
             org=request.org,
-            estimate_number=quote_number(request.org, quote.account),
             issue_date=today,
             expiry_date=today + timedelta(days=30),
             public_link_enabled=False,
             custom_fields={k: v for k, v in quote.custom_fields.items() if k != "chosen"},
             **{name: getattr(quote, name) for name in COPIED},
         )
+        copy.estimate_number = quote_number(copy)
+        copy.save()
         for line in lines:
             line.pk, line.estimate, line._state.adding = None, copy, True
             line.save()
@@ -236,9 +237,8 @@ def accept(request, pk):
         today = timezone.localdate()
         month, week = timedelta(days=30), timedelta(days=7)
         initial = {"start": today, "delivery": today + month, "days": 30, "due": today + week}
+        initial["stamp"] = True
         options = quote.custom_fields.get("options") and list(quote.line_items.all())
-        cheapest = min(line.net_amount for line in options) if options else quote.total_amount
-        initial["stamp"] = (cheapest if hours else first_half(cheapest)) > STAMP_ABOVE
         form = AcceptForm(
             request.POST or None,
             hours=hours,
@@ -318,7 +318,7 @@ def start_work(quote, profile, stamp, start=None, delivery=None, days=None, due=
         rows = [(title, source, 1, amount)]
         if hours and not quote.discount_amount:
             rows = [(line.name, source, line.quantity, line.unit_price) for line in lines]
-        if stamp:
+        if stamp and amount > STAMP_ABOVE:
             rows.append(("Marca da bollo", "", 1, STAMP))
         for order, (name, description, quantity, price) in enumerate(rows):
             InvoiceLineItem.objects.create(

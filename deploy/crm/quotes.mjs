@@ -4,7 +4,6 @@
 // this passes the requests on, as BottleCRM's own server does for its pages: the session stays in
 // a cookie that no script can read, and the backend gets it as a bearer token.
 import { request as send } from 'node:http';
-import { pipeline } from 'node:stream';
 
 const backend = process.env.PUBLIC_DJANGO_API_URL;
 const ours = /^\/preventivi(\/[a-z0-9-]+)*$/;
@@ -32,19 +31,34 @@ async function signIn(request, port) {
 }
 
 async function pass(request, response, path, port, theme) {
+  if (!['GET', 'HEAD', 'POST'].includes(request.method)) return response.writeHead(405).end();
+  // Read whole, so that crm-backend always gets its exact length and can't take a part of it for
+  // another request.
+  const form = [];
+  let size = 0;
+  if (request.method === 'POST') {
+    for await (const chunk of request) {
+      size += chunk.length;
+      if (size > 1e6) return response.writeHead(413, { connection: 'close' }).end();
+      form.push(chunk);
+    }
+  }
+
   const { token, renewed } = await signIn(request, port);
   if (!token) return response.writeHead(303, { location: '/login' }).end();
 
-  const headers = { authorization: `Bearer ${token}` };
+  const headers = { authorization: `Bearer ${token}`, 'content-length': size };
   // Django checks that a form comes from the CRM's own pages.
   const csrf = cookie(request.headers.cookie, 'csrftoken');
   if (csrf) headers.cookie = `csrftoken=${csrf}`;
-  for (const name of ['origin', 'referer', 'content-type', 'content-length']) {
+  for (const name of ['origin', 'referer', 'content-type']) {
     if (request.headers[name]) headers[name] = request.headers[name];
   }
   const answer = await new Promise((resolve, reject) => {
-    const call = send(backend + path, { method: request.method, headers }, resolve);
-    pipeline(request, call, (error) => error && reject(error));
+    // agent: false gives each request its own connection, so that answers can't mix.
+    send(backend + path, { method: request.method, headers, agent: false }, resolve)
+      .on('error', reject)
+      .end(Buffer.concat(form));
   });
   const chunks = [];
   for await (const chunk of answer) chunks.push(chunk);

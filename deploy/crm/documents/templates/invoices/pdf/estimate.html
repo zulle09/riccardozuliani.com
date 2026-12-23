@@ -54,11 +54,13 @@
   {% endif %}
   {% if texts.tax_note %}<div class="small">{{ texts.tax_note }}</div>{% endif %}
 
+  {% with confirm=estimate.terms|confirmation %}{% if confirm or estimate.expiry_date %}
   <div class="box">
     <b>Come confermare</b><br>
     {% if estimate.expiry_date %}Offerta valida fino al {{ estimate.expiry_date|date:"j F Y"|lower }}.{% endif %}
-    {% for label, line in estimate.terms|points %}{% if label == 'Come confermare' %}{{ line|capfirst }}{% endif %}{% endfor %}
+    {{ confirm|capfirst }}
   </div>
+  {% endif %}{% endwith %}
 {% endwith %}
 {% endwith %}
 {% endblock %}

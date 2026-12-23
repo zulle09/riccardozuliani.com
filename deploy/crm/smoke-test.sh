@@ -376,7 +376,7 @@ if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
 
 echo "--- Quotes: only the owner opens them, and an accepted one makes the project and its invoices"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
-import re, urllib.error, urllib.parse, urllib.request, zlib
+import re, time, urllib.error, urllib.parse, urllib.request, zlib
 from datetime import timedelta
 from decimal import Decimal
 import django
@@ -452,6 +452,23 @@ assert b"crm-theme" in page  # theme.html
 assert call("/invoices/estimates")[1]["Location"] == "/preventivi"
 assert call("/preventivi/../api/leads/")[0] == 404
 assert urllib.request.urlopen(f"{CRM}/login").status == 200
+
+# What a request carries never reaches crm-backend as a request of its own.
+for method in ("GET", "HEAD", "DELETE", "OPTIONS"):
+    inner = f"GET /inner-{method} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode()
+    outer = urllib.request.Request(
+        f"{CRM}/preventivi", iter([inner]), {"Cookie": SESSION}, method=method
+    )
+    try:
+        assert urllib.request.urlopen(outer).status == 200, method
+    except urllib.error.HTTPError as error:
+        assert error.status == 405 and method in ("DELETE", "OPTIONS"), (method, error)
+try:
+    urllib.request.urlopen("http://localhost:8000/direct")
+except urllib.error.HTTPError:
+    time.sleep(1)
+log = open("server.log").read()  # crm-backend's own, with each address it does not know
+assert "/direct" in log and "/inner-" not in log, log[-500:]
 
 client = Account.objects.create(name="Àcme Turing", org=org, custom_fields={"tax_id": "P.IVA 01234567890"})
 person = Contact.objects.create(first_name="Alan", last_name="Turing", account=client, org=org)

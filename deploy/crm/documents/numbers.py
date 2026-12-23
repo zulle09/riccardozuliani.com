@@ -7,25 +7,29 @@ import re
 import unicodedata
 
 from django.utils import timezone
-from invoices.models import Estimate, Invoice
 
 
-def quote_number(org, client):
-    return following("P", Estimate, "estimate_number", org, client)
+def quote_number(quote):
+    return following("P", "estimate_number", quote)
 
 
-def invoice_number(org, client):
-    return following("F", Invoice, "invoice_number", org, client)
+def invoice_number(invoice):
+    return following("F", "invoice_number", invoice)
 
 
-def following(letter, model, field, org, client):
-    year = f"{letter}-{timezone.localdate():%Y}-"
-    used = model.objects.filter(org=org, **{f"{field}__startswith": year})
+def following(letter, field, document):
+    """The next code in the year of the document's date, whatever code it has now."""
+    year = f"{letter}-{document.issue_date or timezone.localdate():%Y}-"
+    others = type(document).objects.filter(org=document.org).exclude(pk=document.pk)
+    used = others.filter(**{f"{field}__startswith": year})
     counters = [
         int(found[0])
         for number in used.values_list(field, flat=True)
         if (found := re.match(r"\d+", number.removeprefix(year)))
     ]
+    return f"{year}{max(counters, default=0) + 1:03d}-{letters(document.account)}"
+
+
+def letters(client):
     plain = unicodedata.normalize("NFKD", client.name if client else "")
-    letters = re.sub(r"[^A-Z0-9]", "", plain.upper())[:3] or "CLI"
-    return f"{year}{max(counters, default=0) + 1:03d}-{letters}"
+    return re.sub(r"[^A-Z0-9]", "", plain.upper())[:3] or "CLI"
