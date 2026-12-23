@@ -157,7 +157,9 @@ Under **Fatture**, the **Preventivi** tab opens pages made for you, in place of 
 | Quote | Invoices |
 |---|---|
 | Project | 50% when the work starts, the rest on delivery |
-| Hours package | The whole amount, to be paid before the work starts |
+| Hours package | The whole amount, at once. The work starts when it is paid |
+
+The client has 30 days from the invoice's date to pay. **Giorni per pagare** changes that.
 
 The 2 € stamp duty is added when an invoice is above 77.47 €. Untick it if you don't charge it to the client. After that the quote can't be changed, only duplicated or deleted.
 

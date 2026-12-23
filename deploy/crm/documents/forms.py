@@ -180,15 +180,14 @@ class AcceptForm(forms.Form):
     start = forms.DateField(label="Avvio dei lavori", widget=day())
     delivery = forms.DateField(label="Consegna prevista", widget=day())
     days = forms.IntegerField(label="Giorni per pagare", min_value=0, max_value=365)
-    due = forms.DateField(label="Da pagare entro, prima dell'avvio", widget=day())
     stamp = forms.BooleanField(
         label="Aggiungi 2 € di marca da bollo alle fatture sopra 77,47 €", required=False
     )
 
     def __init__(self, *args, hours, options, currency, **kwargs):
         super().__init__(*args, **kwargs)
-        for name in ["start", "delivery", "days"] if hours else ["due"]:
-            del self.fields[name]
+        if hours:
+            del self.fields["start"], self.fields["delivery"]
         if options:
             self.fields["option"].choices = [
                 (str(line.pk), f"{line.name}, {price(line.net_amount, currency)}")

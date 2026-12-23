@@ -403,7 +403,6 @@ echo "--- Quotes: only the owner opens them, and an accepted one makes the proje
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
 import re, urllib.error, urllib.parse, urllib.request, zlib
 from datetime import timedelta
-from decimal import Decimal
 import django
 
 django.setup()
@@ -525,16 +524,16 @@ assert numbers[0].startswith(f"F-{year}-") and all(n.endswith("-ACM") for n in n
 assert all(i.status == "Sent" and not i.client_email for i in invoices)
 pdf(f"/invoices/{invoices[0].pk}/pdf", f"Fattura {numbers[0]}.pdf")
 
-# Hours, with two options: the chosen one is paid in full before the start.
+# Hours, with two options: the chosen one is paid in full, and the work starts once it is.
 page = submit("/preventivi/nuovo/ore", title="Turing hours", options="on", **common, **lines)
 quote = Estimate.objects.get(title="Turing hours")
 pdf(f"{page}/pdf", f"Preventivo P-{year}-002-ACM.pdf")
 option = quote.line_items.get(name="Full")
-submit(f"{page}/accetta", option=option.pk, due=today + timedelta(days=7))
+submit(f"{page}/accetta", option=option.pk, days=30)
 project = Project.objects.get(name="Turing hours")
 invoice = project.invoices.get()
-assert (project.budget_hours, invoice.total_amount) == (20, Decimal(1000))
-assert (invoice.due_date - today).days == 7
+assert (project.budget_hours, project.start_date, invoice.total_amount) == (20, None, 1000)
+assert (invoice.issue_date, (invoice.due_date - today).days) == (today, 30)
 
 # Nothing is left when they are deleted: a client who has quotes or invoices can't be.
 for title in ("Turing site", "Turing hours"):
