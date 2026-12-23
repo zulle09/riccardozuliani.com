@@ -226,6 +226,8 @@ You need a PEC mailbox of your own, with any provider that lets mail programs in
 
 3. Reload an invoice's **Fattura elettronica** page: the button to send it is there.
 
+The CRM reads only the inbox. Don't make a rule in the mailbox that moves the receipts or the tax agency's messages elsewhere.
+
 **Whoever has this password can write with legal value in your name.** So it is in the encrypted storage, and only `crm-einvoices` gets it, a container that answers no requests. That container sends messages only to the tax agency, and changes or deletes nothing in the mailbox. If you use the PEC for other things too, consider a second mailbox just for the invoices.
 
 ## Payments

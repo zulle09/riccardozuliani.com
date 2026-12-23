@@ -89,7 +89,7 @@ def go(*events, error=None, after=timedelta(minutes=1)):
     mailbox.error = error
     run(1, new_messages=lambda seen: events)
     mailbox.error = None
-    return [file for file, _ in mailbox.sent], [subject for subject, *_ in emails]
+    return sorted(file for file, _ in mailbox.sent), [subject for subject, *_ in emails]
 
 
 def answer(file, kind, *codes, **more):
