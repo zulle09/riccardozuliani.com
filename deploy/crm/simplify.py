@@ -21,7 +21,9 @@ set_rls_context(org.id)
 
 org.default_currency = "EUR"
 org.timezone = "Europe/Rome"
-org.save(update_fields=["default_currency", "timezone"])
+# F-2027-001, to which documents/numbers.py adds the client: F-2027-001-ACM.
+org.invoice_number_prefix, org.number_date_part, org.number_padding = "F-", "YEAR", 3
+org.save()
 
 off = [key for key in KEYS if key not in KEEP]
 admin = Profile.objects.filter(org=org, role="ADMIN", is_active=True).first()
@@ -29,13 +31,20 @@ errors = change_modules(org, admin, {"off": off, "order": KEEP + off})
 if errors:
     raise SystemExit(f"BottleCRM refused: {errors}")
 
-# BottleCRM can neither move an invoice's due date nor delete an invoice. payments.py does both,
-# when it finds these filled in on the invoice's page.
-fields = [("due_on", "Scadenza", "date"), ("delete", "Elimina questa fattura", "checkbox")]
-for order, (key, label, kind) in enumerate(fields):
+# BottleCRM can neither change an invoice's number and dates nor delete an invoice. payments.py
+# does both, when it finds these filled in on the invoice's page. The number and the date must be
+# those of the electronic invoice. The client's tax data goes on every PDF.
+fields = [
+    ("Invoice", "number", "Numero", "text"),
+    ("Invoice", "issued_on", "Data", "date"),
+    ("Invoice", "due_on", "Scadenza", "date"),
+    ("Invoice", "delete", "Elimina questa fattura", "checkbox"),
+    ("Account", "tax_id", "P.IVA, C.F. e PEC", "text"),
+]
+for order, (model, key, label, kind) in enumerate(fields):
     CustomFieldDefinition.objects.update_or_create(
         org=org,
-        target_model="Invoice",
+        target_model=model,
         key=key,
         defaults={"label": label, "field_type": kind, "display_order": order},
     )

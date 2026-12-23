@@ -1,4 +1,4 @@
-"""BottleCRM's settings, plus one rule: only OWNER_EMAIL can sign in.
+"""BottleCRM's settings, plus one rule, only OWNER_EMAIL can sign in, and the app in documents/.
 
 BottleCRM has no setting to turn sign-up off. `crm-backend`, the container that answers sign-ins,
 loads this file in place of `crm.settings`. For any other address it refuses to save the records
@@ -14,7 +14,12 @@ from crm.settings import *
 from django.apps import AppConfig
 
 OWNER_EMAIL = os.environ["OWNER_EMAIL"].strip().lower()
-INSTALLED_APPS = [*INSTALLED_APPS, "owner_only.OwnerOnly"]
+# Before BottleCRM's apps, so that its PDFs replace theirs.
+INSTALLED_APPS = ["documents", *INSTALLED_APPS, "owner_only.OwnerOnly"]
+ROOT_URLCONF = "documents.urls"
+# Its forms are the only ones that rely on Django's cookie against forged requests.
+CSRF_TRUSTED_ORIGINS = [*CSRF_TRUSTED_ORIGINS, FRONTEND_URL]
+CSRF_COOKIE_HTTPONLY = CSRF_COOKIE_SECURE = True
 
 
 class OwnerOnly(AppConfig):

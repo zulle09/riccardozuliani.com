@@ -2,18 +2,21 @@
 // it, and the address of the Italian script are added to the head of every page. BottleCRM serves
 // only the files it was built with, so the head goes into its page template, which is a string in
 // one of its server files, and the script is answered here, before BottleCRM sees the request.
-// If an update moves the template, the CRM starts with its own look and in English.
+// If an update moves the template, the CRM starts with its own look and in English. quotes.mjs then
+// adds the quote pages, with the same look.
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { Server } from 'node:http';
 import { runInThisContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
+import { addQuotes } from './quotes.mjs';
 
 const build = '/app/build';
 const start = '<!-- theme.html -->';
 const end = '<!-- /theme.html -->';
 // The end of the head in the page template. The same file can hold other templates.
 const head = /<\/head>(?=.{0,99}data-sveltekit-preload-data)/s;
+let added = ''; // To the head of every page.
 
 async function addToHead(html) {
   // Written so that it is the same text in any kind of JavaScript string.
@@ -64,9 +67,11 @@ try {
     console.error('italian: not added:', error.message);
     return '';
   });
-  await addToHead(italian + theme);
+  added = italian + theme;
+  await addToHead(added);
 } catch (error) {
   console.error('theme: not added:', error.message);
 }
 
-await import(`${build}/index.js`);
+const { server } = await import(`${build}/index.js`);
+addQuotes(server, added);

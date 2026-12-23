@@ -63,14 +63,15 @@ services:
   crm-frontend:
     image: ghcr.io/django-crm/bottlecrm-frontend:${BOTTLECRM_VERSION}
     restart: unless-stopped
-    # Adds the website's logo, colours and light/automatic/dark themes, and the Italian texts, then
-    # starts the app as the image does.
+    # Adds the website's logo, colours and light/automatic/dark themes, the Italian texts and the
+    # quote pages that crm-backend makes, then starts the app as the image does.
     command: ["node", "/theme.mjs"]
     volumes:
       - ./theme.mjs:/theme.mjs:ro
       - ./theme.html:/theme.html:ro
       - ./italian.js:/italian.js:ro
       - ./italian.json:/italian.json:ro
+      - ./quotes.mjs:/quotes.mjs:ro
       - ../../public/favicon.svg:/logo.svg:ro
     environment:
       PUBLIC_DJANGO_API_URL: http://crm-backend:8000
@@ -99,6 +100,9 @@ services:
     volumes:
       - media:/app/media
       - ./owner_only.py:/app/owner_only.py:ro
+      # Riccardo's quotes, and the PDF of quotes and invoices with its typeface.
+      - ./documents:/app/documents:ro
+      - ./documents/fonts:/usr/local/share/fonts/documents:ro
     networks: [default, api]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz/', timeout=4)"]
@@ -183,6 +187,7 @@ services:
       - payments:/state
       - ./payments.py:/payments.py:ro
       - ./simplify.py:/simplify.py:ro
+      - ./documents:/app/documents:ro
     depends_on:
       crm-backend:
         condition: service_healthy

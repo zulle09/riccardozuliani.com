@@ -399,6 +399,158 @@ retention
 if in_database 'Lamarr'; then exit 1; fi
 if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
 
+echo "--- Quotes: only the owner opens them, and an accepted one makes the project and its invoices"
+docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
+import re, urllib.error, urllib.parse, urllib.request, zlib
+from datetime import timedelta
+from decimal import Decimal
+import django
+
+django.setup()
+from accounts.models import Account
+from common.models import Org, Profile
+from common.serializer import OrgAwareRefreshToken
+from common.tasks import set_rls_context
+from contacts.models import Contact
+from django.utils import timezone
+from invoices.models import Estimate, Invoice, InvoiceTemplate
+from projects.models import Project
+
+CRM, SITE = "http://crm-frontend:3000", "https://crm.riccardozuliani.com"
+org = Org.objects.get(name="Smoke test")
+set_rls_context(org.id)
+profile = Profile.objects.get(org=org, user__email="info@riccardozuliani.com")
+refresh = OrgAwareRefreshToken.for_user_and_org(profile.user, org, profile)
+SESSION = f"jwt_access={refresh.access_token}; jwt_refresh={refresh}; org={org.pk}"
+EXPIRED = f"jwt_access=expired; jwt_refresh={refresh}; org={org.pk}"
+
+
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def call(path, form=None, cookies=SESSION, origin=SITE):
+    """Status, headers and body of a page, as a browser gets them from outside."""
+    body = None if form is None else urllib.parse.urlencode(form).encode()
+    headers = {"Cookie": cookies, "Origin": origin} if form is not None else {"Cookie": cookies}
+    request = urllib.request.Request(CRM + path, body, headers)
+    try:
+        answer = urllib.request.build_opener(Stay).open(request)
+    except urllib.error.HTTPError as error:
+        answer = error
+    return answer.status, answer.headers, answer.read()
+
+
+def submit(path, page=None, **form):
+    """Send a page's form and return the address it leads to."""
+    _, headers, html = call(page or path)
+    token = re.search(rb'csrfmiddlewaretoken" value="(\w+)"', html)[1].decode()
+    cookie = next(c for c in headers.get_all("Set-Cookie") if c.startswith("csrftoken="))
+    assert "HttpOnly" in cookie and "Secure" in cookie, cookie
+    form = {key.replace("__", "-"): value for key, value in form.items()}
+    form["csrfmiddlewaretoken"], cookies = token, f"{SESSION}; {cookie.split(';')[0]}"
+    assert call(path, form, cookies, origin="https://example.com")[0] == 403
+    assert call(path, {**form, "csrfmiddlewaretoken": ""}, cookies)[0] == 403
+    status, headers, html = call(path, form, cookies)
+    assert status == 302, (status, re.findall(rb'errorlist[^<]*<li>([^<]*)', html))
+    return headers["Location"]
+
+
+def pdf(path, name):
+    status, headers, body = call(path)
+    assert (status, body[:5]) == (200, b"%PDF-"), (path, status)
+    assert name in headers["Content-Disposition"], headers["Content-Disposition"]
+    streams = re.findall(rb"stream\r?\n(x.*?)endstream", body, re.S)
+    text = b"".join(zlib.decompressobj().decompress(stream) for stream in streams)
+    fonts = set(re.findall(rb"/[A-Z]{6}\+([\w-]+)", text))
+    assert {b"Liberation-Sans-Bold", b"DejaVu-Sans-Mono"} <= fonts, fonts
+
+
+for path in ("/preventivi", "/preventivi/testi"):
+    for cookies in ("", "jwt_access=made-up; jwt_refresh=made-up"):
+        status, headers, _ = call(path, cookies=cookies)
+        assert (status, headers["Location"]) == (303, "/login"), (path, cookies, status)
+status, headers, page = call("/preventivi", cookies=EXPIRED)
+assert status == 200 and "jwt_access=" in str(headers.get_all("Set-Cookie"))
+assert b"crm-theme" in page and b"/italian-" in page  # What theme.mjs adds.
+assert call("/invoices/estimates")[1]["Location"] == "/preventivi"
+assert call("/preventivi/../api/leads/")[0] == 404
+assert urllib.request.urlopen(f"{CRM}/login").status == 200
+
+# What a request carries never reaches crm-backend as a request of its own.
+for method in ("GET", "HEAD", "DELETE", "OPTIONS"):
+    inner = f"GET /inner-{method} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode()
+    outer = urllib.request.Request(
+        f"{CRM}/preventivi", iter([inner]), {"Cookie": SESSION}, method=method
+    )
+    try:
+        assert urllib.request.urlopen(outer).status == 200, method
+    except urllib.error.HTTPError as error:
+        assert error.status == 405 and method in ("DELETE", "OPTIONS"), (method, error)
+try:
+    urllib.request.urlopen("http://localhost:8000/direct")
+except urllib.error.HTTPError:
+    pass  # Only for crm-backend's log, which is read below.
+
+client = Account.objects.create(name="Àcme Turing", org=org, custom_fields={"tax_id": "P.IVA 01234567890"})
+person = Contact.objects.create(first_name="Alan", last_name="Turing", account=client, org=org)
+today, year = timezone.localdate(), f"{timezone.localdate():%Y}"
+submit(
+    "/preventivi/testi", progetto="Pagamenti: 50% e 50%", ore="Pagamenti: tutto prima",
+    tax_note="Turing tax note", payment_details="IBAN: Turing",
+)
+common = {
+    "client": f"{client.pk}:{person.pk}", "issue_date": today, "expiry_date": today,
+    "discount_value": 0, "terms": "Pagamenti: 50% e 50%\nCome confermare: rispondi",
+    "lines__INITIAL_FORMS": 0, "lines__TOTAL_FORMS": 2,
+}
+lines = {
+    "lines__0__name": "Basic", "lines__0__quantity": 10, "lines__0__unit_price": 50,
+    "lines__1__name": "Full", "lines__1__quantity": 20, "lines__1__unit_price": 50,
+}
+
+# A project: half at the start and half at the end.
+page = submit("/preventivi/nuovo/progetto", title="Turing site", **common, **lines)
+pdf(f"{page}/pdf", f"Preventivo P-{year}-001-ACM.pdf")
+submit(
+    f"{page}/accetta", start=today, delivery=today + timedelta(days=60), days=30, stamp="on"
+)
+project = Project.objects.get(name="Turing site")
+assert (project.budget_amount, project.billing_type) == (1500, "fixed_fee")
+invoices = list(project.invoices.order_by("due_date"))
+assert [(i.total_amount, (i.due_date - today).days) for i in invoices] == [(752, 30), (752, 90)]
+numbers = [i.invoice_number for i in invoices]
+assert numbers[0].startswith(f"F-{year}-") and all(n.endswith("-ACM") for n in numbers), numbers
+assert all(i.status == "Sent" and not i.client_email for i in invoices)
+pdf(f"/invoices/{invoices[0].pk}/pdf", f"Fattura {numbers[0]}.pdf")
+
+# Hours, with two options: the chosen one is paid in full before the start.
+page = submit("/preventivi/nuovo/ore", title="Turing hours", options="on", **common, **lines)
+quote = Estimate.objects.get(title="Turing hours")
+pdf(f"{page}/pdf", f"Preventivo P-{year}-002-ACM.pdf")
+option = quote.line_items.get(name="Full")
+submit(f"{page}/accetta", option=option.pk, due=today + timedelta(days=7))
+project = Project.objects.get(name="Turing hours")
+invoice = project.invoices.get()
+assert (project.budget_hours, invoice.total_amount) == (20, Decimal(1000))
+assert (invoice.due_date - today).days == 7
+
+# Nothing is left when they are deleted: a client who has quotes or invoices can't be.
+for title in ("Turing site", "Turing hours"):
+    page = f"/preventivi/{Estimate.objects.get(title=title).pk}"
+    submit(f"{page}/elimina", page=page)
+Invoice.objects.filter(account=client).delete()
+Project.objects.filter(account=client).delete()
+InvoiceTemplate.objects.filter(org=org).delete()
+person.delete()
+client.delete()
+PY
+docker compose logs crm-backend | grep '/direct'
+if docker compose logs crm-backend | grep '/inner-'; then exit 1; fi
+retention
+if in_database 'Turing'; then exit 1; fi
+
 echo "--- The Monday summary reaches the owner once, without names of senders or amounts"
 inside --header 'Accept: application/json' \
   --post-data 'name=Grace+Kelly&email=grace%40example.com&company=&topic=job&message=Secret+plan&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \

@@ -1,0 +1,15 @@
+{% extends "documents/page.html" %}
+{% block title %}Testi fissi{% endblock %}
+{% block head %}
+  <div>
+    <h1>Testi fissi</h1>
+    <p class="muted">Compaiono su ogni preventivo e fattura. Nome, indirizzo, C.F. e telefono vengono dai <a href="/settings/organization/edit">tuoi dati</a>.</p>
+  </div>
+  <div class="actions"><button class="btn main" form="texts">Salva</button></div>
+{% endblock %}
+{% block body %}
+<form id="texts" class="narrow" method="post">
+  {% csrf_token %}
+  <div class="card">{% for field in form %}{% include "documents/field.html" %}{% endfor %}</div>
+</form>
+{% endblock %}
