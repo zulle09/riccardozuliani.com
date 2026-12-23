@@ -28,13 +28,35 @@ trap finish EXIT
 
 mail_password="mailbox \$1 #2'"
 calendar_token=test-calendar-token
-./create-env.sh <<<"$mail_password"$'\n'"$calendar_token"
+pec_password="pec \\ \"2'"
+./create-env.sh <<<"$mail_password"$'\n'"$calendar_token"$'\n'"$pec_password"
 # Cloudflare's test key: every token passes. Emails go to the worker's log.
 sed -i --follow-symlinks \
   -e 's/^TURNSTILE_SECRET_KEY=.*/TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA/' \
   -e 's/^EMAIL_BACKEND=.*/EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend/' .env
 # fake-hostinger.py, started below next to the script that uses it.
 echo HOSTINGER_API=http://crm-backend:9000 >> .env
+# fake-pec.py takes the place of the certified mailbox and of the tax agency. Only this file, which
+# exists during the test, makes crm-einvoices trust its certificate.
+sed -i --follow-symlinks -e 's/^PEC_ADDRESS=.*/PEC_ADDRESS=riccardo@pec.example.com/' \
+  -e 's/^PEC_SMTP=.*/PEC_SMTP=fake-pec/' -e 's/^PEC_IMAP=.*/PEC_IMAP=fake-pec:993/' .env
+mkdir "$backup/tls"
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=fake-pec -addext subjectAltName=DNS:fake-pec \
+  -keyout "$backup/tls/key.pem" -out "$backup/tls/cert.pem" 2>/dev/null
+chmod 755 "$backup" "$backup/tls"
+chmod 644 "$backup"/tls/*
+cat > "$backup/fake-pec.yml" <<YML
+services:
+  fake-pec:
+    image: ghcr.io/django-crm/bottlecrm-backend:\${BOTTLECRM_VERSION}
+    user: root
+    entrypoint: ["python", "-I", "/fake-pec.py"]
+    volumes: ["$PWD/fake-pec.py:/fake-pec.py:ro", "$backup/tls:/tls:ro"]
+  crm-einvoices:
+    environment: {SSL_CERT_FILE: /tls/cert.pem}
+    volumes: ["$backup/tls/cert.pem:/tls/cert.pem:ro"]
+YML
+export COMPOSE_FILE="docker-compose.yml:$backup/fake-pec.yml"
 docker network inspect edge >/dev/null 2>&1 || docker network create edge >/dev/null
 docker compose up --detach --build --wait
 
@@ -81,12 +103,12 @@ for service in contact-intake crm-frontend; do
   done
 done
 
-echo "--- Only the containers that need the mailbox password and the calendar token know them"
+echo "--- Only the containers that need the two mailboxes' passwords and the calendar token know them"
 [ "$(docker compose exec -T crm-worker cat /proc/1/environ | tr '\0' '\n' | sed -n 's/^EMAIL_HOST_PASSWORD=//p')" = "$mail_password" ]
 for service in $(docker compose config --services); do
   # Docker saves what "inspect" shows on the plain disk.
-  if [[ "$(docker inspect "$(docker compose ps --quiet "$service")")" =~ "mailbox "|"$calendar_token" ]]; then
-    echo "Docker saves the mailbox password or the calendar token of $service" >&2
+  if [[ "$(docker inspect "$(docker compose ps --quiet "$service")")" =~ "mailbox "|"$calendar_token"|'pec \' ]]; then
+    echo "Docker saves a password or the calendar token of $service" >&2
     exit 1
   fi
   if [ "$service" != crm-payments ] && docker compose exec -T "$service" test -e /run/secrets/calendar-token; then
@@ -95,6 +117,10 @@ for service in $(docker compose config --services); do
   fi
   if [ "$service" != crm-worker ] && docker compose exec -T "$service" test -e /run/secrets/email-password; then
     echo "$service can read the mailbox password" >&2
+    exit 1
+  fi
+  if [ "$service" != crm-einvoices ] && docker compose exec -T "$service" test -e /run/secrets/pec-password; then
+    echo "$service can read the password of the certified mailbox" >&2
     exit 1
   fi
 done
@@ -292,19 +318,17 @@ if in_database 'Babbage'; then exit 1; fi
 echo "--- Payments: due dates reach the calendar without names, and a paid or deleted one leaves it"
 ./simplify.sh
 docker compose exec -T --detach crm-backend python -c "$(cat fake-hostinger.py)"
-payments_log() { # wait for a line from the service's last start
+restart_until() { # restart a service and wait for a line in its log
+  restarted="$(date --utc +%FT%TZ)"
+  docker compose restart "$1"
   for _ in $(seq 45); do
-    if docker compose logs --since "$restarted" crm-payments | grep "$1"; then return; fi
+    if docker compose logs --since "$restarted" "$1" | grep "$2"; then return; fi
     sleep 2
   done
   return 1
 }
-restart_payments() {
-  restarted="$(date --utc +%FT%TZ)"
-  docker compose restart crm-payments
-}
-restart_payments # It gave up for 10 minutes while the stand-in was not there yet.
-payments_log 'the token works'
+# It gave up for 10 minutes while the stand-in was not there yet.
+restart_until crm-payments 'the token works'
 calendar() {
   docker compose exec -T crm-backend python -c \
     "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9000/all').read().decode())"
@@ -586,6 +610,25 @@ if docker compose logs crm-backend | grep '/inner-'; then exit 1; fi
 retention
 if in_database 'Turing'; then exit 1; fi
 
+echo "--- Electronic invoices leave by certified email once, and only a true answer counts"
+sending_test() { docker compose exec -T crm-backend python - "$1" < sending-test.py; }
+for step in queue check finish; do
+  # It reads the mailbox when it starts, and then every ten minutes.
+  restart_until crm-einvoices 'the password works'
+  sending_test "$step"
+done
+# Seven invoices and two copies. After the first answers, to the address that they gave.
+received="$(docker compose logs --no-log-prefix fake-pec)"
+[ "$(grep --count 'to sdi01@pec.fatturapa.it' <<<"$received")" -eq 7 ]
+[ "$(grep --count 'to sdi07@pec.fatturapa.it' <<<"$received")" -eq 2 ]
+subjects="$(docker compose logs --no-log-prefix crm-worker | sed -n 's/^Subject: Una fattura elettronica //p')"
+subjects="$(sed -e 's/=?utf-8?q?=C3=A8?=/è/' -e 's/=?utf-8?q?gi=C3=A0?=/già/' <<<"$subjects" | sort)"
+[ "$subjects" = "$(sort <<<$'non è partita\nè stata scartata\nnon è stata recapitata\nè da controllare\nrisulta già inviata')" ]
+docker compose exec -T crm-einvoices python - < einvoices-test.py
+if docker compose logs crm-einvoices crm-payments crm-worker crm-backend | grep -E 'Meitner|LVLDAA|12345678903|IT60X|pec \\'; then exit 1; fi
+retention
+if in_database 'Meitner'; then exit 1; fi
+
 echo "--- The Monday summary reaches the owner once, without names of senders or amounts"
 inside --header 'Accept: application/json' \
   --post-data 'name=Grace+Kelly&email=grace%40example.com&company=&topic=job&message=Secret+plan&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
@@ -603,6 +646,8 @@ for title, days in [("Deposit", -3), ("Balance", 5), ("Extra", 20)]:
     InvoiceLineItem.objects.create(invoice=invoice, org=org, name=title, quantity=1, unit_price=4321)
     invoice.save()
     invoice.due_date = today + timedelta(days=days)
+    if title == "Extra":  # As if already uploaded on the tax agency site.
+        invoice.custom_fields["einvoice"] = {"status": "recorded"}
     invoice.save()
 from django.core.cache import cache
 assert cache.get(f"weekly-summary:{org.pk}"), "the first start did not wait for the next Monday"
@@ -618,15 +663,15 @@ sleep 65 # Long enough for a second one, which must not leave.
 [ "$(summary_log)" -eq 1 ]
 sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: MyCRM questa settimana/,/^-------/p')"
 for expected in 'MyCRM questa settimana: 1 nuova richiesta, 1 pagamento in ritardo' 'To: info@riccardozuliani.com' \
-  'Offerta di lavoro, ' '1 non verificata' 'Hopper: Deposit, scaduto' 'Hopper: Balance, scade'; do
+  'Offerta di lavoro, ' '1 non verificata' 'Hopper: Deposit, scaduto' 'Hopper: Balance, scade' \
+  'Fatture elettroniche da inviare' 'Hopper: Balance, del '; do
   grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
 done
 if without_ids <<<"$sent" | grep -E 'Grace|grace@|Secret plan|4321|4[.,]321|Extra'; then exit 1; fi
 
 echo "--- A calendar token pasted under the old one is refused and stays out of the log"
 printf '%s\n' "$calendar_token" another-calendar-token > "$CRM_DATA/calendar-token"
-restart_payments
-payments_log 'one token and nothing else'
+restart_until crm-payments 'one token and nothing else'
 if docker compose logs crm-payments | grep --extended-regexp '(test|another)-calendar-token'; then exit 1; fi
 
 echo "--- The weekly update leaves everything running"

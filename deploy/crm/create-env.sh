@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes .env with freshly generated secrets, and the mailbox password and the calendar token in
-# their own files, all on the encrypted storage. The lines left empty are explained in README.md.
+# Writes .env with freshly generated secrets, and the passwords of the two mailboxes and the calendar
+# token in their own files, all on the encrypted storage. The lines left empty are explained in README.md.
 set -euo pipefail
 cd "$(dirname "$(readlink -f "$0")")"
 
@@ -25,6 +25,9 @@ fi
 echo "Paste the API token for the calendar, or press Enter to add it later (it stays hidden):"
 IFS= read -rs calendar_token || true
 
+echo "Paste the password of the certified mailbox (PEC), or press Enter to add it later (it stays hidden):"
+IFS= read -rs pec_password || true
+
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 umask 077
@@ -34,7 +37,8 @@ chmod 777 "$data"/{schedule,payments}
 chmod 755 "$data/backups"
 printf '%s' "$mail_password" > "$data/email-password"
 printf '%s' "$calendar_token" > "$data/calendar-token"
-chmod 644 "$data/email-password" "$data/calendar-token"
+printf '%s' "$pec_password" > "$data/pec-password"
+chmod 644 "$data/email-password" "$data/calendar-token" "$data/pec-password"
 
 cat > "$data/.env" <<EOF
 APP_DOMAIN=crm.riccardozuliani.com
@@ -59,6 +63,14 @@ EMAIL_PORT=465
 EMAIL_USE_SSL=True
 EMAIL_HOST_USER=info@riccardozuliani.com
 DEFAULT_FROM_EMAIL=info@riccardozuliani.com
+
+# The certified mailbox (PEC) that sends the electronic invoices: its address, and the servers that
+# its provider gives for mail programs. PEC_USER only if the provider wants another user name.
+# Its password is in pec-password, next to this file. While these are empty nothing is sent.
+PEC_ADDRESS=
+PEC_USER=
+PEC_SMTP=
+PEC_IMAP=
 
 # From the CRM: Settings, Lead capture, New webhook.
 LEAD_WEBHOOK_ID=

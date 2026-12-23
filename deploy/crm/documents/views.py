@@ -4,7 +4,7 @@ They work on BottleCRM's own records. BottleCRM creates estimates but has no pag
 or accept one, or to open its PDF. Nothing here emails anyone: the PDF is sent by hand.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 
@@ -14,7 +14,6 @@ from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone, translation
-from django.utils.crypto import get_random_string
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST, require_safe
 from invoices.models import Estimate, Invoice, InvoiceLineItem
@@ -23,11 +22,11 @@ from projects.models import Project
 from rest_framework.exceptions import APIException
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
-from documents import fatturapa
+from documents import fatturapa, sending
 from documents import texts as standard
 from documents.fatturapa import STAMP, STAMP_ABOVE, STAMP_NAME
 from documents.forms import AcceptForm, IssueForm, LineFormSet, QuoteForm, TextsForm
-from documents.numbers import out_of_order, quote_number, typed_fields
+from documents.numbers import DRAFT, out_of_order, quote_number, typed_fields
 from documents.templatetags.documents import price
 
 KINDS = {"progetto": "Progetto", "ore": "Pacchetto ore"}
@@ -341,10 +340,15 @@ def start_work(quote, profile, stamp, days, start=None, delivery=None):
 def find_invoice(request, pk):
     """The invoice, locked, with what was just typed in its fields and payments.py has yet to see."""
     found = get_object_or_404(Invoice.objects.select_for_update(), org=request.org, pk=pk)
-    if found.status not in ("Paid", "Cancelled") and (new := typed_fields(found)):
-        for name, value in new.items():
-            setattr(found, name, value)
-        found.save(update_fields=[*new, "updated_at"])
+    found.sending = sending.state(found)
+    if found.status not in ("Paid", "Cancelled"):
+        new = {}
+        if not sending.is_issued(found):
+            standard.name_in_italian(found, new)
+        if new := new | typed_fields(found):
+            for name, value in new.items():
+                setattr(found, name, value)
+            found.save(update_fields=[*new, "updated_at"])
     return found
 
 
@@ -354,6 +358,8 @@ def invoice(request, pk):
     with transaction.atomic():
         invoice = find_invoice(request, pk)
         form = IssueForm(request.POST or None, invoice=invoice)
+        if request.method == "POST" and sending.is_issued(invoice):
+            raise PermissionDenied
         if request.method == "POST" and form.is_valid():
             # As if typed in the invoice's fields, which payments.py applies every minute.
             invoice.custom_fields = invoice.custom_fields | {
@@ -371,6 +377,12 @@ def invoice(request, pk):
         "other": out_of_order(invoice),
         "late": (timezone.localdate() - invoice.issue_date).days > fatturapa.DAYS_TO_SEND,
         "client": fatturapa.client(invoice.account),
+        "sent": invoice.sending,
+        "issued": sending.is_issued(invoice),
+        "ready": sending.is_ready(),
+        "recordable": recordable(invoice),
+        "at": invoice.sending.get("at") and datetime.fromisoformat(invoice.sending["at"]),
+        "site": "https://ivaservizi.agenziaentrate.gov.it/portale/",
     }
     return render(request, "documents/invoice.html", context)
 
@@ -380,15 +392,49 @@ def invoice(request, pk):
 def invoice_xml(request, pk):
     with transaction.atomic():
         invoice = find_invoice(request, pk)
-    if fatturapa.problems(invoice):
+    if sending.is_issued(invoice) and "xml" in invoice.sending:
+        name, xml = invoice.sending["file"], invoice.sending["xml"]
+    elif fatturapa.problems(invoice):
         return redirect("invoice", pk)
-    code = get_random_string(5, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-    name = f"IT{fatturapa.seller(invoice.org)['cf']}_{code}.xml"
+    else:
+        name, xml = fatturapa.file(invoice)
     return HttpResponse(
-        fatturapa.build(invoice, code),
+        xml,
         content_type="application/xml",
         headers={"Content-Disposition": content_disposition_header(True, name)},
     )
+
+
+def recordable(invoice):
+    """Whether it can be with the tax agency already, also when MyCRM can't make its file."""
+    final = not invoice.invoice_number.startswith(DRAFT) and invoice.status != "Cancelled"
+    return final and invoice.issue_date <= timezone.localdate()
+
+
+@page
+@require_POST
+def invoice_send(request, pk, step):
+    """Queue the file for einvoices.py, take it back, or note what the tax agency's site shows."""
+    with transaction.atomic():
+        invoice = find_invoice(request, pk)
+        now = invoice.sending.get("status")
+        if step == "ferma" and now == sending.QUEUED:
+            sending.take_back(invoice)
+        elif step == "registrata" and (now == sending.UNCLEAR or not sending.is_issued(invoice)):
+            # Found on the site after no answer came, or issued there by hand.
+            if now == sending.UNCLEAR:
+                kept = {key: invoice.sending[key] for key in ("file", "xml", "message")}
+                previous = invoice.sending.get("previous", kept)
+                sending.set_state(invoice, sending.RECORDED, by_hand=True, previous=previous, **kept)
+            elif recordable(invoice):
+                sending.set_state(invoice, sending.RECORDED, by_hand=True)
+        elif step == "annulla" and now == sending.RECORDED:
+            sending.take_back(invoice)
+        elif step == "invia" and (now == sending.UNCLEAR or not sending.is_issued(invoice)):
+            if request.POST.get("checked") and sending.is_ready() and not fatturapa.problems(invoice):
+                name, xml = fatturapa.file(invoice)
+                sending.queue(invoice, name, xml.decode())
+    return redirect("invoice", pk)
 
 
 @page

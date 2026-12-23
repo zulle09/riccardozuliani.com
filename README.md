@@ -24,7 +24,7 @@ As of 22 December 2026. Update this table when a part goes live.
 
 Until the domain moves to the home PC, visitors see the version on GitHub Pages. It has no form, and visitors get in touch by email.
 
-Automated tests cover the site, the form service, the server image and the path from a form request to a lead in the CRM. Some parts need the real PC and accounts, so they are still to be tried: the Cloudflare tunnel and Access, Tailscale, Turnstile with real keys, email sent through Hostinger, payment dates in the real Hostinger calendar, and the editor with a real GitHub token.
+Automated tests cover the site, the form service, the server image and the path from a form request to a lead in the CRM. Some parts need the real PC and accounts, so they are still to be tried: the Cloudflare tunnel and Access, Tailscale, Turnstile with real keys, email sent through Hostinger, payment dates in the real Hostinger calendar, an electronic invoice sent from a real certified mailbox, and the editor with a real GitHub token.
 
 ### Going live
 
@@ -55,9 +55,11 @@ flowchart LR
     front --> back
     back --> db[(Database)]
     back --> worker[crm-worker]
+    back --> einvoices[crm-einvoices]
   end
 
   worker -->|email| mail[Hostinger mailbox]
+  einvoices -->|electronic invoices| pec[Certified mailbox] --> tax[Tax agency]
   github[GitHub: code and server image] -.->|downloaded every 10 minutes| caddy
 ```
 
@@ -78,6 +80,7 @@ Services the project depends on:
 | Hostinger | Domain registration and the `info@` mailbox. It manages the DNS too, until that moves to Cloudflare |
 | Cloudflare | DNS, HTTPS, the tunnel to the PC, Access (sign-in) and Turnstile (spam check) |
 | Tailscale | Remote SSH to the PC |
+| A certified email provider (PEC), once chosen | Sends the electronic invoices to the tax agency |
 
 ## Work on it locally
 
@@ -108,7 +111,7 @@ docker build -f deploy/Dockerfile -t rz-site .
 deploy/smoke-test.sh rz-site
 ```
 
-**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, takes two quotes to their invoices, checks an electronic invoice against the official schema, tests payments with a stand-in calendar, the Monday summary, deletion, and an encrypted backup with its restore, then removes everything. It needs Linux with Docker, `age` and `xmllint` on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
+**The CRM.** `deploy/crm/smoke-test.sh` starts the whole CRM with made-up data, follows a request to its lead, takes two quotes to their invoices, checks an electronic invoice against the official schema, sends some to a stand-in for the tax agency, tests payments with a stand-in calendar, the Monday summary, deletion, and an encrypted backup with its restore, then removes everything. It needs Linux with Docker, `age` and `xmllint` on an x86-64 processor, and refuses to run where a real CRM is installed. From any computer, you can run it on GitHub instead: **Actions → Test the CRM project → Run workflow**.
 
 **The editor.** Run `npm install` and `npm run dev` in `deploy/editor`, then open `http://localhost:5173`. In Chrome or Edge, choose **Work with Local Repository** to edit files on your computer.
 
@@ -245,7 +248,7 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 
 ## The CRM
 
-[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme, and its name there, **MyCRM**. The pages and the emails to Riccardo are in Italian, while the site stays in English: `italian.js` replaces BottleCRM's English texts with those in [`italian.json`](deploy/crm/README.md#the-italian-texts). `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Quotes have their own pages in place of BottleCRM's (`documents/`), and quotes and invoices come out as PDFs in the style of Riccardo's documents. The CRM never sends them: Riccardo does. It also writes the electronic invoice that Italian tax law asks for, as a file to upload on the tax agency's website.
+[BottleCRM](https://github.com/django-crm/Django-CRM) is an open-source CRM, used here in its published version without changes to its code. When it starts, `theme.mjs` gives its pages this website's logo and colours, with a light, automatic and dark theme, and its name there, **MyCRM**. The pages and the emails to Riccardo are in Italian, while the site stays in English: `italian.js` replaces BottleCRM's English texts with those in [`italian.json`](deploy/crm/README.md#the-italian-texts). `simplify.sh` takes out of its menu everything except requests, clients, projects and payments. Quotes have their own pages in place of BottleCRM's (`documents/`), and quotes and invoices come out as PDFs in the style of Riccardo's documents. The CRM never sends them to clients: Riccardo does. It also writes the electronic invoice that Italian tax law asks for, sends it to the tax agency from Riccardo's certified mailbox (PEC) and reports the answer.
 
 | Container | Job |
 |---|---|
@@ -256,6 +259,7 @@ The field names, the limits and the address appear both in `contactForm` in `pro
 | `crm-beat` | Starts scheduled jobs |
 | `crm-retention` | Deletes expired requests once a day |
 | `crm-payments` | Keeps the list of payments and writes their due dates in the Hostinger calendar. The only container with the calendar token |
+| `crm-einvoices` | Sends the electronic invoices to the tax agency and reads its answers. The only container with the password of the certified mailbox |
 | `crm-summary` | Writes the email you get on Monday morning |
 | `crm-db`, `crm-redis` | Database (PostgreSQL) and queue |
 
@@ -265,7 +269,7 @@ Everything the CRM saves is in an encrypted storage on the PC. It closes when th
 
 The calendar gets a link for each payment, without names or amounts.
 
-The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project), [how to write quotes and invoices](deploy/crm/README.md#quotes-and-invoices), [how to make the electronic invoice](deploy/crm/README.md#the-electronic-invoice), and [how to follow payments](deploy/crm/README.md#payments).
+The CRM's guide also explains [how to turn a request into a project](deploy/crm/README.md#from-request-to-project), [how to write quotes and invoices](deploy/crm/README.md#quotes-and-invoices), [how to make and send the electronic invoice](deploy/crm/README.md#the-electronic-invoice), and [how to follow payments](deploy/crm/README.md#payments).
 
 ## The home server
 
@@ -333,7 +337,7 @@ What happens by itself on the PC:
 | Database, Redis and `contact-intake`'s base | Sundays at 05:30 |
 | Deletion of expired requests | Once a day |
 | Encrypted backup of the CRM, sent to Cloudflare | Every night at 3:00 |
-| [Summary by email](deploy/crm/README.md#the-monday-summary): requests, payments, projects, last backup | Mondays at 7:00 |
+| [Summary by email](deploy/crm/README.md#the-monday-summary): requests, payments, electronic invoices to send or check, projects, last backup | Mondays at 7:00 |
 
 What is up to you:
 
@@ -346,6 +350,7 @@ What is up to you:
 | Check that the scheduled workflows are still on, in GitHub's **Actions** | Every month. GitHub stops them after 60 days without activity |
 | [Renew the editor's GitHub token](deploy/editor/README.md#set-it-up) | Every 90 days |
 | Renew the Mac's Tailscale access | Every 180 days |
+| [Renew the password of the certified mailbox](deploy/crm/README.md#daily-use) | When your provider makes it expire. With Aruba every 6 months, in its last two weeks |
 | Update the site's packages, then run `npm test` | From time to time |
 
 ## Backups and recovery
@@ -378,6 +383,8 @@ What is up to you:
 | `BOTTLECRM_VERSION` | CRM's `.env` | No | Version of the CRM |
 | Mailbox app password | `/srv/crm/email-password` on the PC | **Yes** | Lets the CRM send email |
 | Hostinger API token | `/srv/crm/calendar-token` on the PC | **Yes** | Lets the CRM write in the calendar. It opens the whole mailbox |
+| `PEC_ADDRESS`, `PEC_USER`, `PEC_SMTP`, `PEC_IMAP` | CRM's `.env` | No | The certified mailbox that sends the electronic invoices |
+| PEC password | `/srv/crm/pec-password` on the PC | **Yes** | Opens that mailbox, which can write with legal value |
 | R2 address and token | `/srv/crm/backup.conf` on the PC, written by `setup-backups.sh` | **Yes** | Lets the PC send backups |
 | Backup key | Your password manager only | **Yes** | Opens the backups |
 | Editor's GitHub token | The browser that uses the editor | **Yes** | Lets the editor save articles |
@@ -410,6 +417,7 @@ Before a larger change, read [`CLAUDE.md`](CLAUDE.md): it records the details th
 | Every request is `[Non verificata]` | `TURNSTILE_SECRET_KEY` is missing or wrong |
 | `contact-intake` is `unhealthy` | A request has been waiting for the CRM for more than 15 minutes |
 | Due dates do not reach the calendar | The token is missing, wrong or revoked: `docker compose logs crm-payments` says which. [Change it](deploy/crm/README.md#daily-use) |
+| The button to send an electronic invoice is missing | The certified mailbox is [not connected](deploy/crm/README.md#connect-the-certified-mailbox), or its password has expired: `docker compose logs crm-einvoices` says which |
 | The Monday email warns about the backup | `journalctl -u riccardozuliani-crm-backup` says why. If the R2 token was deleted, [run the setup again](deploy/crm/README.md#6-turn-on-the-backups) |
 | Something in the CRM is in English | BottleCRM changed or added that text. [Add it to the list](deploy/crm/README.md#the-italian-texts) |
 | You cannot sign in to the CRM | Only `info@` can, and other addresses get no email. The sign-in link comes by email, so check the mailbox password and `crm-worker` |
@@ -437,6 +445,7 @@ The commands for status and logs are in [Everyday use](deploy/README.md#everyday
 | Our own quote pages inside BottleCRM | BottleCRM cannot change, delete or print a saved estimate, and its PDF has another style |
 | Payment dates in a calendar of their own, without names or amounts | The calendar can be on any device, and the details stay in the CRM |
 | CRM backups encrypted for a key the PC does not have, in Cloudflare R2 | They survive the loss of the PC, and neither a thief nor Cloudflare can read them |
+| Electronic invoices by certified email, without a service in between | One program for the whole activity, no company sees the invoices besides the mailbox's provider, and the only cost is the mailbox. In return, an answer can get lost, so the CRM reports every invoice without one |
 | No sender or amount in the Monday email | Emails outlive the requests that the CRM deletes |
 | BottleCRM is updated by hand | A new version can change the database, so a backup comes first |
 | Few packages, no UI framework | Less to update and a light page |

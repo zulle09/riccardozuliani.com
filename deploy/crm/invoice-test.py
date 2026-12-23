@@ -21,9 +21,10 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.test import Client
 from django.test.utils import setup_test_environment
-from documents import texts
+from documents import sending, texts
 from documents.numbers import typed_fields
 from invoices.models import Invoice, InvoiceLineItem
+from projects.models import Project
 
 FILES = Path("/tmp/invoices")
 FILES.mkdir(exist_ok=True)
@@ -152,6 +153,50 @@ def test_client():
         assert written("PECDestinatario", custom_fields=kept | {"pec": pec}) is None, pec
     for sdi, wanted in [("abc1234", "ABC1234"), ("", "0000000"), ("XXXXXXX", None), ("ABC123", None)]:
         assert written("CodiceDestinatario", custom_fields=kept | {"sdi": sdi}) == wanted, sdi
+    Account.objects.filter(pk=client.pk).update(custom_fields=kept)
+
+
+def test_sending():
+    """The buttons of the page. sending-test.py follows the invoices from there."""
+    project = Project.objects.create(name="Shop", account=client, org=org)
+    invoice = make(today, project=project)
+    Invoice.objects.filter(pk=invoice.pk).update(invoice_title="Shop, fixed fee")
+    invoice.line_items.update(name="Shop, fixed fee")
+
+    def press(button, **form):
+        assert call("post", invoice, f"/{button}", form).status_code == 302
+        return sending.state(invoice).get("status")
+
+    # BottleCRM's own words don't reach the client, also when payments.py has not seen them yet.
+    with mock.patch("documents.sending.is_ready", lambda: False):
+        assert press("invia", checked=1) is None, "sent without a mailbox"
+    assert press("invia", checked=1) == "queued" and invoice.invoice_title == "Shop, prezzo fisso"
+    assert "<Descrizione>Shop, prezzo fisso<" in sending.state(invoice)["xml"]
+    first = sending.state(invoice)["file"]
+
+    # No answer came. Changing one's mind about a second copy must not unlock the invoice.
+    sending.set_state(invoice, "unclear", file=first, xml="<xml/>", message="Why.")
+    assert press("invia", checked=1) == "queued" and sending.state(invoice)["file"] != first
+    assert press("ferma") == "unclear" and sending.state(invoice)["file"] == first
+    assert press("registrata") == "recorded" and press("annulla") == "unclear"
+    assert sending.state(invoice)["message"] == "Why."
+    previous = {"file": "a.xml", "xml": "<xml/>", "message": ""}
+    sending.set_state(invoice, "unclear", file=first, xml="<xml/>", message="", previous=previous)
+    assert press("registrata") == "recorded" and sending.state(invoice)["previous"] == previous
+
+    # Issued on the tax agency's site, for a client that MyCRM can't make the file for.
+    Account.objects.filter(pk=client.pk).update(country="DE")
+    invoice = make(today)
+    mark = "È già all'Agenzia".encode()
+    assert file(invoice) is None and mark in call("get", invoice).content
+    assert press("registrata") == "recorded" and mark not in call("get", invoice).content
+    assert not issue(invoice, "", today, today)
+    assert press("annulla") is None and issue(invoice, "", today, today)
+    for change in ({"status": "Cancelled"}, {"issue_date": today + timedelta(days=9)}):
+        invoice = make(today)
+        Invoice.objects.filter(pk=invoice.pk).update(**change)
+        assert press("registrata") is None and mark not in call("get", invoice).content, change
+    Account.objects.filter(pk=client.pk).update(country="IT")
 
 
 with mock.patch("django.utils.timezone.localdate", lambda *_: today), transaction.atomic():
@@ -174,4 +219,6 @@ with mock.patch("django.utils.timezone.localdate", lambda *_: today), transactio
     test_numbers()
     test_amounts()
     test_client()
+    with mock.patch("documents.sending.is_ready", lambda: True):
+        test_sending()
     transaction.set_rollback(True)

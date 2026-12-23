@@ -1,4 +1,5 @@
-"""Sends the CRM's weekly summary: new requests, active projects, payments due or late, last backup.
+"""Sends the CRM's weekly summary: new requests, active projects, payments due or late, electronic
+invoices to send, last backup.
 
 Runs all the time in BottleCRM's own image (the `crm-summary` service) and writes on Monday
 morning, or as soon as the CRM is on again after that. The email goes only to
@@ -26,6 +27,8 @@ from django.core.cache import cache
 from django.db.models.functions import Coalesce
 from django.utils import timezone, translation
 from django.utils.dateformat import format as format_date
+from documents.numbers import DRAFT
+from documents.sending import QUEUED, SENDING, SENT, UNCLEAR, is_issued, state
 from invoices.models import Invoice
 from leads.models import Lead
 from leads.tasks import send_email
@@ -39,6 +42,8 @@ WEEK = timedelta(days=7)
 TOPICS = {"Nuovo progetto", "Offerta di lavoro", "Altro"}
 UNVERIFIED_PREFIX = "[Non verificata] "
 VERIFIED_LINE = r"\nVerificata: sì\nRicevuta: [^\n]*$"
+# einvoices.py gives up waiting after three days: later than this, it isn't running.
+NO_ANSWER = timedelta(days=4)
 BACKUPS = Path("/backups")  # backup.sh writes two dates here.
 BACKUP_LATE = timedelta(hours=36)
 # The bucket deletes backups after 60 days, and the privacy notice promises 90.
@@ -93,6 +98,13 @@ def projects_section(org):
     ]
 
 
+def title_of(invoice):
+    name = invoice.invoice_title
+    if invoice.project and invoice.project.name not in name:
+        name = f"{invoice.project.name}: {name}"
+    return name
+
+
 def payments_sections(org):
     """(late, due within a week)"""
     today = timezone.localdate()
@@ -104,13 +116,32 @@ def payments_sections(org):
         .order_by("due_date")
     )
     for invoice in invoices:
-        name = invoice.invoice_title
-        if invoice.project and invoice.project.name not in name:
-            name = f"{invoice.project.name}: {name}"
         is_late = invoice.due_date < today
-        line = f"{name}, {'scaduto' if is_late else 'scade'} {day(invoice.due_date)}"
+        line = f"{title_of(invoice)}, {'scaduto' if is_late else 'scade'} {day(invoice.due_date)}"
         (late if is_late else due).append((line, f"/invoices/{invoice.pk}"))
     return late, due
+
+
+def unsent_section(org):
+    """Invoices that the tax agency doesn't have, or may not have."""
+    invoices = (
+        Invoice.objects.filter(org=org, issue_date__lte=timezone.localdate())
+        .exclude(invoice_number__startswith=DRAFT)
+        .exclude(status="Cancelled")
+        .select_related("project")
+        .order_by("issue_date")
+    )
+    problems = {UNCLEAR: "da controllare", QUEUED: "non ancora partita", SENDING: "non ancora partita"}
+    lines = []
+    for invoice in invoices:
+        now = state(invoice)
+        problem = problems.get(now.get("status"), "")
+        if now.get("status") == SENT and timezone.now() - datetime.fromisoformat(now["at"]) > NO_ANSWER:
+            problem = "senza risposta"
+        if problem or not is_issued(invoice):
+            line = f"{title_of(invoice)}, del {day(invoice.issue_date)}"
+            lines.append((f"{line}, {problem}" if problem else line, f"/fatture/{invoice.pk}"))
+    return lines
 
 
 def backup_line():
@@ -135,16 +166,21 @@ def compose(org, since):
     """(subject, plain text, HTML)"""
     new, requests = requests_section(org, since)
     late, due = payments_sections(org)
+    unsent = unsent_section(org)
     backed_up, backup = backup_line()
     sections = [
         ("Nuove richieste", requests, "Nessuna."),
         ("Pagamenti in ritardo", late, "Nessuno."),
         ("Pagamenti in scadenza nei prossimi 7 giorni", due, "Nessuno."),
+        ("Fatture elettroniche da inviare", unsent, "Nessuna."),
         ("Progetti attivi", projects_section(org), "Nessuno."),
     ]
     counts = [f"{new} {'nuova richiesta' if new == 1 else 'nuove richieste'}"]
     if late:
         counts.append(f"{len(late)} {'pagamento' if len(late) == 1 else 'pagamenti'} in ritardo")
+    if unsent:
+        kind = "fattura" if len(unsent) == 1 else "fatture"
+        counts.append(f"{len(unsent)} {kind} da inviare")
     if not backed_up:
         counts.append("controlla il backup")
     subject = f"MyCRM questa settimana: {', '.join(counts)}"
