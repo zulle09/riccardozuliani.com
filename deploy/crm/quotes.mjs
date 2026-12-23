@@ -1,4 +1,5 @@
-// Puts Riccardo's quote pages in BottleCRM's web app, at /preventivi, in place of its Estimates.
+// Puts Riccardo's quote pages in BottleCRM's web app, at /preventivi, in place of its Estimates,
+// and next to its invoices, at /fatture, the electronic ones.
 //
 // crm-backend makes the pages (documents/), and only the web app can be reached from outside. So
 // this passes the requests on, as BottleCRM's own server does for its pages: the session stays in
@@ -6,7 +7,7 @@
 import { request as send } from 'node:http';
 
 const backend = process.env.PUBLIC_DJANGO_API_URL;
-const ours = /^\/preventivi(\/[a-z0-9-]+)*$/;
+const ours = /^\/(preventivi|fatture)(\/[a-z0-9-]+)*$/;
 const session = /^(jwt_access|jwt_refresh|org)=/;
 
 const cookie = (all, name) =>

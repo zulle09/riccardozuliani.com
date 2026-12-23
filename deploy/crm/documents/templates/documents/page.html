@@ -148,9 +148,11 @@
   <main>
     <div class="head">{% block head %}{% endblock %}</div>
     <nav class="tabs" aria-label="Sezione">
-      <a href="/invoices">Fatture</a>
-      <a href="{% url 'quotes' %}"{% if request.resolver_match.url_name != 'texts' %} aria-current="page"{% endif %}>Preventivi</a>
-      <a href="{% url 'texts' %}"{% if request.resolver_match.url_name == 'texts' %} aria-current="page"{% endif %}>Testi fissi</a>
+      {% with here=request.resolver_match.url_name %}
+      <a href="/invoices"{% if here == 'invoice' %} aria-current="page"{% endif %}>Fatture</a>
+      <a href="{% url 'quotes' %}"{% if here != 'invoice' and here != 'texts' %} aria-current="page"{% endif %}>Preventivi</a>
+      <a href="{% url 'texts' %}"{% if here == 'texts' %} aria-current="page"{% endif %}>Testi fissi</a>
+      {% endwith %}
     </nav>
     <div class="body">{% block body %}{% endblock %}</div>
   </main>

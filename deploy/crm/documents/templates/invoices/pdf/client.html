@@ -1,7 +1,7 @@
-<div class="parties">
+{% load documents %}<div class="parties">
   <div>
     <div class="label">Spett.le</div>
-    <b>{{ document.account.name|default:document.client_name }}</b>{% with account=document.account %}{% if account.address_line %} · {{ account.address_line }}{% endif %}{% if account.postcode or account.city %}{% if account.address_line %}, {% else %} · {% endif %}{{ account.postcode|default:"" }} {{ account.city|default:"" }}{% if account.state %} ({{ account.state }}){% endif %}{% endif %}{% if account.custom_fields.tax_id %}<br>{{ account.custom_fields.tax_id }}{% endif %}{% endwith %}
+    <b>{{ document.account.name|default:document.client_name }}</b>{% with account=document.account %}{% if account.address_line %} · {{ account.address_line }}{% endif %}{% if account.postcode or account.city %}{% if account.address_line %}, {% else %} · {% endif %}{{ account.postcode|default:"" }} {{ account.city|default:"" }}{% if account.state %} ({{ account.state }}){% endif %}{% endif %}{% if account.custom_fields|tax_data %}<br>{{ account.custom_fields|tax_data }}{% endif %}{% endwith %}
   </div>
   {% if document.contact %}
   <div>

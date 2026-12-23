@@ -4,9 +4,9 @@ from django import forms
 from django.core.validators import MinValueValidator
 from django.db.models import Q
 from django.utils import timezone
-from invoices.models import Estimate, EstimateLineItem
+from invoices.models import Estimate, EstimateLineItem, Invoice
 
-from documents.numbers import letters, quote_number
+from documents.numbers import issued_now, letters, quote_number
 from documents.templatetags.documents import price
 
 
@@ -200,6 +200,39 @@ class AcceptForm(forms.Form):
         data = super().clean()
         if "delivery" in data and "start" in data and data["delivery"] < data["start"]:
             self.add_error("delivery", "È prima dell'avvio dei lavori.")
+        return data
+
+
+class IssueForm(forms.Form):
+    """The number and dates an invoice is issued with, named like the fields of its page."""
+
+    number = forms.CharField(label="Numero", max_length=20)
+    issued_on = forms.DateField(label="Data", widget=day())
+    due_on = forms.DateField(label="Scadenza", widget=day())
+
+    def __init__(self, *args, invoice, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.invoice = invoice
+        self.initial = issued_now(invoice)
+
+    def clean_number(self):
+        number = self.cleaned_data["number"].strip()
+        same = Invoice.objects.filter(org=self.invoice.org, invoice_number=number)
+        if same.exclude(pk=self.invoice.pk).exists():
+            raise forms.ValidationError("Un'altra fattura ha già questo numero.")
+        return number
+
+    def clean_issued_on(self):
+        issued = self.cleaned_data["issued_on"]
+        if issued > timezone.localdate():
+            raise forms.ValidationError("Una fattura non può avere una data futura.")
+        return issued
+
+    def clean(self):
+        data = super().clean()
+        issued, due = data.get("issued_on"), data.get("due_on")
+        if issued and due and due < issued:
+            self.add_error("due_on", "È prima della data della fattura.")
         return data
 
 

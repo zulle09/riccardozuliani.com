@@ -1,0 +1,39 @@
+{% extends "documents/page.html" %}{% load documents %}
+{% block title %}Fattura {{ invoice.invoice_number }}{% endblock %}
+{% block head %}
+  <div>
+    <h1>Fattura elettronica {{ invoice.invoice_number }}</h1>
+    <p class="muted"><a href="/accounts/{{ invoice.account.pk }}">{{ invoice.account.name }}</a> · {{ invoice.invoice_title }} · {{ invoice.total_amount|money:invoice.currency }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="/invoices/{{ invoice.pk }}">Torna alla fattura</a>
+    <a class="btn" href="/invoices/{{ invoice.pk }}/pdf" target="_blank">Apri il PDF</a>
+    {% if not problems %}<a class="btn main" href="{% url 'invoice-xml' invoice.pk %}">Scarica l'XML</a>{% endif %}
+  </div>
+{% endblock %}
+{% block body %}
+<div class="narrow">
+  {% if problems %}
+  <div class="card">
+    <h2>Da sistemare prima</h2>
+    {% for text, where in problems %}
+    <p>{{ text }}{% if where %} <a href="{{ where }}">Correggi</a>{% endif %}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form class="card" method="post">
+    {% csrf_token %}
+    <h2>Numero e date</h2>
+    <div class="grid">{% for field in form %}{% include "documents/field.html" %}{% endfor %}</div>
+    <p class="hint">Li usano sia la fattura elettronica sia il PDF.{% if late and not problems %} La data è di più di 12 giorni fa: la fattura elettronica andava già inviata.{% endif %}</p>
+    <br>
+    <button class="btn">Conferma</button>
+  </form>
+  {% if not problems %}
+  <div class="card">
+    <h2>Dove arriva</h2>
+    <p>{% if client.sdi != '0000000' %}Al codice destinatario {{ client.sdi }}.{% elif client.pec %}Alla PEC {{ client.pec }}.{% else %}Solo nell'area riservata del cliente, sul sito dell'Agenzia delle Entrate: diglielo quando gli mandi il PDF. Se ha un codice destinatario o una PEC, scrivili nella <a href="/accounts/{{ invoice.account.pk }}">sua pagina</a>.{% endif %}</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

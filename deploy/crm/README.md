@@ -7,7 +7,7 @@ On its pages and in its emails the CRM is called **MyCRM** and speaks [Italian](
 ```
 site form ──▶ Caddy ──▶ contact-intake ──▶ crm-backend ──▶ lead + email to you
                               └─ Turnstile check, copy on disk until the CRM confirms
-you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend ──▶ crm-backend (quotes, PDFs)
+you ──▶ Cloudflare Access ──▶ Caddy ──▶ crm-frontend ──▶ crm-backend (quotes, PDFs, electronic invoices)
 payments in the CRM ──▶ crm-payments ──▶ due dates in your Hostinger calendar
 every Monday ──▶ crm-summary ──▶ email to you
 every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
@@ -19,7 +19,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `create-env.sh` | Creates `.env` with generated passwords |
 | `simplify.sh`, `simplify.py` | Leave only requests, clients, projects and payments in the menu |
 | `owner_only.py` | Lets only `info@` sign in to BottleCRM |
-| `documents/`, `quotes.mjs` | Your quotes, in place of BottleCRM's Estimates, and the PDF of quotes and invoices |
+| `documents/`, `quotes.mjs` | Your quotes, in place of BottleCRM's Estimates, the PDF of quotes and invoices, and the electronic invoice (`documents/fatturapa.py`) |
 | `payments.py` | Turns the CRM's invoices into a list of payments and writes their due dates in your calendar |
 | `summary.py` | Emails you the summary on Monday morning |
 | `setup-backups.sh`, `backup.sh`, `restore.sh` | Encrypted backups outside the PC. `backup-lib.sh` is what they share, `riccardozuliani-crm-backup.*` runs them every night |
@@ -29,7 +29,7 @@ every night ──▶ backup.sh ──▶ encrypted copy in Cloudflare R2
 | `retention.py` | Deletes expired requests, as promised in `/privacy/`, and what is left of deleted ones |
 | `create-storage.sh`, `unlock.sh` | Encrypted storage for everything the CRM saves |
 | `update.sh`, `riccardozuliani-crm-update.*` | Weekly security updates for the containers around BottleCRM |
-| `smoke-test.sh`, `fake-hostinger.py` | Test the whole path from form to lead, the quotes, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
+| `smoke-test.sh`, `fake-hostinger.py`, `fatturapa.xsd` | Test the whole path from form to lead, the quotes, the electronic invoice against the tax agency's official schema, the payments with a stand-in calendar, the summary, and a backup with a stand-in for R2; run in CI, never on a real CRM |
 | `../contact-intake/` | The service that receives the form |
 
 **Why a subdomain.** BottleCRM does not work under a path: built for `/crm`, version 1.45.1 still redirects to `/login` and answers 404.
@@ -142,9 +142,9 @@ Under **Fatture**, the **Preventivi** tab opens pages made for you, in place of 
 
 **Before the first one**, fill in what every document repeats:
 
-1. **Impostazioni → Organizzazione**: your name under **Ragione sociale** (a PDF without it says that it is missing), address, email, phone, and under **Partita IVA o codice fiscale** the text to print, such as `C.F. …`, and later `P.IVA …`.
+1. **Impostazioni → Organizzazione**: your name under **Ragione sociale** (a PDF without it says that it is missing), address, email, phone, and under **Partita IVA o codice fiscale** the text to print, such as `C.F. …`, and later `P.IVA … · C.F. …`. The electronic invoice needs both codes, and takes them from there.
 2. **Preventivi → Testi fissi**: the usual conditions of projects and of hours packages, the tax note, and the IBAN. They stay in the CRM's encrypted storage. Don't put them in this repository, which is public.
-3. For each client, address and **P.IVA, C.F. e PEC** on the client's page.
+3. For each client, on the client's page: address, **Partita IVA** or **Codice fiscale**, and **Codice destinatario** (7 characters) or **PEC**, which say where the electronic invoice arrives. Ask the client for them with the first quote.
 
 **Writing a quote.** Choose **Preventivo di progetto** or **Preventivo a ore**.
 
@@ -165,11 +165,21 @@ The 2 € stamp duty is added when an invoice is above 77.47 €. Untick it if y
 
 **When someone who wrote through the form says no**, and you have no other work with them, delete the quote, then the contact and the client. Only requests expire by themselves, and the privacy notice promises 24 months.
 
-**Invoices.** The PDF is on the invoice's page. It says *Fattura*, but it is a courtesy copy: in Italy the invoice that counts for tax is the electronic one, sent through the Sistema di Interscambio with your usual tool. BottleCRM can't send it. So:
+**Invoices.** The PDF is on the invoice's page. It says *Fattura*, but it is a courtesy copy: in Italy the invoice that counts for tax is the electronic one.
 
-- give both the same number and date. To change them in the CRM, open the invoice, press **Modifica campi** and change **Numero** and **Data**. It takes up to a minute, and works until the invoice is paid;
-- the balance of a project gets its number when the quote is accepted. Check it when you really issue it, so that the numbers follow the dates;
-- before your VAT number is active, don't send any.
+### The electronic invoice
+
+It is a file in the official format (XML), which reaches the client through the tax agency's exchange, the Sistema di Interscambio (SdI). The CRM writes it from the same invoice as the PDF, so the two always agree. On the invoice's page, press **Fattura elettronica**:
+
+1. **Da sistemare prima** lists what is missing or wrong, with a link to where you correct it: the SdI would refuse the file.
+2. **Numero e date** proposes the number and the date to issue it with. Press **Conferma**. The balance of a project is called `BOZZA-…` until then, because a number given in advance would leave a gap, or come before older invoices.
+3. **Scarica l'XML** gives you the file. The CRM doesn't send it yet: upload it in **Fatture e Corrispettivi**, on the tax agency's website, within 12 days of the invoice's date.
+
+What it covers, and what it doesn't:
+
+- **Regime forfettario only**: no VAT (code N2.2), no withholding, and the 2 € stamp duty marked as paid electronically above 77.47 €. You pay the stamp duty itself to the tax agency, every quarter, outside the CRM. If your tax regime is another one, don't use it: the file would be wrong. Ask your accountant to look at the first one.
+- **Clients in Italy that are not public bodies.** For anyone else the page says so and gives no file.
+- **Before your VAT number is active, don't send any.** Once an invoice is sent, don't change it in the CRM: a mistake is corrected with a credit note, which the CRM doesn't make.
 
 ## Payments
 

@@ -1,7 +1,7 @@
-"""The pages where Riccardo writes, changes and accepts quotes, on BottleCRM's own records.
+"""The pages where Riccardo writes, changes and accepts quotes, and makes the electronic invoices.
 
-BottleCRM creates estimates but has no page to change, delete or accept one, or to open its PDF.
-Nothing here emails anyone: the PDF is sent by hand.
+They work on BottleCRM's own records. BottleCRM creates estimates but has no page to change, delete
+or accept one, or to open its PDF. Nothing here emails anyone: the PDF is sent by hand.
 """
 
 from datetime import timedelta
@@ -14,6 +14,7 @@ from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone, translation
+from django.utils.crypto import get_random_string
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_POST, require_safe
 from invoices.models import Estimate, Invoice, InvoiceLineItem
@@ -22,9 +23,11 @@ from projects.models import Project
 from rest_framework.exceptions import APIException
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
+from documents import fatturapa
 from documents import texts as standard
-from documents.forms import AcceptForm, LineFormSet, QuoteForm, TextsForm
-from documents.numbers import quote_number
+from documents.fatturapa import STAMP, STAMP_ABOVE, STAMP_NAME
+from documents.forms import AcceptForm, IssueForm, LineFormSet, QuoteForm, TextsForm
+from documents.numbers import quote_number, typed_fields
 from documents.templatetags.documents import price
 
 KINDS = {"progetto": "Progetto", "ore": "Pacchetto ore"}
@@ -36,8 +39,6 @@ STATUSES = {
     "Declined": "Rifiutato",
     "Expired": "Scaduto",
 }
-# The stamp duty and the amount above which an invoice without VAT needs it.
-STAMP, STAMP_ABOVE = Decimal(2), Decimal("77.47")
 COPIED = [
     "title",
     "account",
@@ -314,7 +315,7 @@ def start_work(quote, profile, stamp, days, start=None, delivery=None):
         if hours and not quote.discount_amount:
             rows = [(line.name, source, line.quantity, line.unit_price) for line in lines]
         if stamp and amount > STAMP_ABOVE:
-            rows.append(("Marca da bollo", "", 1, STAMP))
+            rows.append((STAMP_NAME, "", 1, STAMP))
         for order, (name, description, quantity, price) in enumerate(rows):
             InvoiceLineItem.objects.create(
                 invoice=invoice,
@@ -334,6 +335,47 @@ def start_work(quote, profile, stamp, days, start=None, delivery=None):
     quote.status, quote.accepted_at = "Accepted", timezone.now()
     quote.save(
         update_fields=["project", "status", "accepted_at", "custom_fields", "updated_at"]
+    )
+
+
+@page
+def invoice(request, pk):
+    """What the electronic invoice still needs, and the number and dates it is issued with."""
+    with transaction.atomic():
+        invoice = get_object_or_404(Invoice.objects.select_for_update(), org=request.org, pk=pk)
+        form = IssueForm(request.POST or None, invoice=invoice)
+        if request.method == "POST" and form.is_valid():
+            # As if typed in the invoice's fields, which payments.py applies every minute.
+            invoice.custom_fields = invoice.custom_fields | {
+                key: str(value) for key, value in form.cleaned_data.items()
+            }
+            for name, value in typed_fields(invoice).items():
+                setattr(invoice, name, value)
+            invoice.save()
+            return redirect("invoice", invoice.pk)
+    problems = fatturapa.problems(invoice)
+    context = {
+        "invoice": invoice,
+        "form": form,
+        "problems": problems,
+        "late": (timezone.localdate() - invoice.issue_date).days > fatturapa.DAYS_TO_SEND,
+        "client": fatturapa.client(invoice.account),
+    }
+    return render(request, "documents/invoice.html", context)
+
+
+@page
+@require_safe
+def invoice_xml(request, pk):
+    invoice = get_object_or_404(Invoice, org=request.org, pk=pk)
+    if fatturapa.problems(invoice):
+        return redirect("invoice", pk)
+    code = get_random_string(5, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    name = f"IT{fatturapa.seller(invoice.org)['cf']}_{code}.xml"
+    return HttpResponse(
+        fatturapa.build(invoice, code),
+        content_type="application/xml",
+        headers={"Content-Disposition": content_disposition_header(True, name)},
     )
 
 

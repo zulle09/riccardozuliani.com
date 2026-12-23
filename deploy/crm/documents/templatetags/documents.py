@@ -21,6 +21,13 @@ def price(amount, currency="EUR"):
 
 
 @register.filter
+def tax_data(fields):
+    """P.IVA 01234567890 · PEC acme@example.com, from the fields simplify.py adds to a client."""
+    names = {"vat": "P.IVA", "cf": "C.F.", "sdi": "Codice destinatario", "pec": "PEC"}
+    return " · ".join(f"{name} {fields[key]}" for key, name in names.items() if fields.get(key))
+
+
+@register.filter
 def points(text):
     """The lines of `text`, each with the label it starts with: "Compresi: 60 giorni di garanzia".
 
