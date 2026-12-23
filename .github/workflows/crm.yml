@@ -27,8 +27,8 @@ jobs:
           sudo systemctl restart docker
           docker info --format '{{.SecurityOptions}}' | grep no-new-privileges
 
-      - name: Install age, which encrypts the backups
-        run: sudo apt-get update && sudo apt-get install --yes age
+      - name: Install age, which encrypts the backups, and xmllint, which checks the invoices
+        run: sudo apt-get update && sudo apt-get install --yes age libxml2-utils
 
       - name: Form request to lead, with BottleCRM's published images
         run: deploy/crm/smoke-test.sh

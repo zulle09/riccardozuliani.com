@@ -33,14 +33,18 @@ if errors:
 
 # BottleCRM can neither change an invoice's number and dates nor delete an invoice. payments.py
 # does both, when it finds these filled in on the invoice's page. The number and the date must be
-# those of the electronic invoice. The client's tax data goes on every PDF.
+# those of the electronic invoice, which needs the client's tax data one by one.
 fields = [
     ("Invoice", "number", "Numero", "text"),
     ("Invoice", "issued_on", "Data", "date"),
     ("Invoice", "due_on", "Scadenza", "date"),
     ("Invoice", "delete", "Elimina questa fattura", "checkbox"),
-    ("Account", "tax_id", "P.IVA, C.F. e PEC", "text"),
+    ("Account", "vat", "Partita IVA", "text"),
+    ("Account", "cf", "Codice fiscale", "text"),
+    ("Account", "sdi", "Codice destinatario", "text"),
+    ("Account", "pec", "PEC", "text"),
 ]
+CustomFieldDefinition.objects.filter(org=org, target_model="Account", key="tax_id").delete()
 for order, (model, key, label, kind) in enumerate(fields):
     CustomFieldDefinition.objects.update_or_create(
         org=org,

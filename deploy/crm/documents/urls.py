@@ -14,5 +14,7 @@ urlpatterns = [
     path("preventivi/<uuid:pk>/duplica", views.duplicate, name="duplicate-quote"),
     path("preventivi/<uuid:pk>/elimina", views.delete, name="delete-quote"),
     path("preventivi/<uuid:pk>/stato/<slug:status>", views.set_status, name="quote-status"),
+    path("fatture/<uuid:pk>", views.invoice, name="invoice"),
+    path("fatture/<uuid:pk>/xml", views.invoice_xml, name="invoice-xml"),
     *bottlecrm,
 ]

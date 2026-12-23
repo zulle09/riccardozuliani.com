@@ -466,7 +466,7 @@ def pdf(path, name):
     assert {b"Liberation-Sans-Bold", b"DejaVu-Sans-Mono"} <= fonts, fonts
 
 
-for path in ("/preventivi", "/preventivi/testi"):
+for path in ("/preventivi", "/preventivi/testi", f"/fatture/{org.pk}", f"/fatture/{org.pk}/xml"):
     for cookies in ("", "jwt_access=made-up; jwt_refresh=made-up"):
         status, headers, _ = call(path, cookies=cookies)
         assert (status, headers["Location"]) == (303, "/login"), (path, cookies, status)
@@ -492,12 +492,12 @@ try:
 except urllib.error.HTTPError:
     pass  # Only for crm-backend's log, which is read below.
 
-client = Account.objects.create(name="Àcme Turing", org=org, custom_fields={"tax_id": "P.IVA 01234567890"})
+client = Account.objects.create(name="Àcme Turing", org=org, custom_fields={"vat": "01234567897"})
 person = Contact.objects.create(first_name="Alan", last_name="Turing", account=client, org=org)
 today, year = timezone.localdate(), f"{timezone.localdate():%Y}"
 submit(
     "/preventivi/testi", progetto="Pagamenti: 50% e 50%", ore="Pagamenti: tutto prima",
-    tax_note="Turing tax note", payment_details="IBAN: Turing",
+    tax_note="Turing tax note", payment_details="IBAN: IT60 X054 2811 1010 0000 0123 456",
 )
 common = {
     "client": f"{client.pk}:{person.pk}", "issue_date": today, "expiry_date": today,
@@ -520,9 +520,34 @@ assert (project.budget_amount, project.billing_type) == (1500, "fixed_fee")
 invoices = list(project.invoices.order_by("due_date"))
 assert [(i.total_amount, (i.due_date - today).days) for i in invoices] == [(752, 30), (752, 90)]
 numbers = [i.invoice_number for i in invoices]
-assert numbers[0].startswith(f"F-{year}-") and all(n.endswith("-ACM") for n in numbers), numbers
+# The balance has a number only once it is issued.
+assert re.fullmatch(rf"F-{year}-\d+-ACM", numbers[0]), numbers
+assert re.fullmatch(r"BOZZA-\d+-\d+-ACM", numbers[1]), numbers
 assert all(i.status == "Sent" and not i.client_email for i in invoices)
 pdf(f"/invoices/{invoices[0].pk}/pdf", f"Fattura {numbers[0]}.pdf")
+
+# The balance's electronic invoice: first what is missing, then its number and date, then the file.
+page = f"/fatture/{invoices[1].pk}"
+assert call(f"{page}/xml")[0] == 302
+shown = call(page)[2].decode()
+for missing in ("la tua partita IVA", "manca la via", "numero definitivo", "nel futuro"):
+    assert missing in shown, missing
+Org.objects.filter(pk=org.pk).update(
+    company_name="Ditta Prova", tax_id="P.IVA 12345678903, C.F. LVLDAA85T50G702B",
+    address_line="Via Prova 1", postcode="31100", city="Treviso", state="TV", country="IT",
+)
+Account.objects.filter(pk=client.pk).update(
+    address_line="Via Prova 2", postcode="20121", city="Milano", state="MI", country="IT"
+)
+due = today + timedelta(days=30)
+assert submit(page, number=f"F-{year}-900-ACM", issued_on=today, due_on=due) == page
+balance = Invoice.objects.get(pk=invoices[1].pk)
+assert (balance.invoice_number, balance.issue_date, balance.due_date) == (f"F-{year}-900-ACM", today, due)
+status, headers, xml = call(f"{page}/xml")
+assert status == 200, re.findall(rb"<p>([^<]*)", call(page)[2])
+assert re.search(r"IT\w{16}_\w{5}\.xml", headers["Content-Disposition"])
+assert f"<Numero>F-{year}-900-ACM</Numero>".encode() in xml and b"<ImportoBollo>2.00<" in xml
+open("/tmp/invoice.xml", "wb").write(xml)
 
 # Hours, with two options: the chosen one is paid in full, and the work starts once it is.
 page = submit("/preventivi/nuovo/ore", title="Turing hours", options="on", **common, **lines)
@@ -545,6 +570,17 @@ InvoiceTemplate.objects.filter(org=org).delete()
 person.delete()
 client.delete()
 PY
+docker compose exec -T crm-backend python - < invoice-test.py
+# /tmp is in memory, where `docker compose cp` finds nothing.
+docker compose exec -T crm-backend tar -cf - -C /tmp invoices invoice.xml | tar -xf - -C "$backup"
+# The official schema asks for the one of signatures, which these invoices don't have.
+cp fatturapa.xsd "$backup/"
+cat > "$backup/xmldsig-core.xsd" <<'XSD'
+<schema xmlns="http://www.w3.org/2001/XMLSchema" targetNamespace="http://www.w3.org/2000/09/xmldsig#">
+  <element name="Signature"/>
+</schema>
+XSD
+xmllint --nonet --noout --schema "$backup/fatturapa.xsd" "$backup/invoice.xml" "$backup"/invoices/*.xml
 docker compose logs crm-backend | grep '/direct'
 if docker compose logs crm-backend | grep '/inner-'; then exit 1; fi
 retention

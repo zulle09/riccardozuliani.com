@@ -18,7 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -31,7 +31,7 @@ from common.org_time import org_timezone
 from common.tasks import set_rls_context
 from django.db import transaction
 from django.utils import timezone
-from documents.numbers import invoice_number
+from documents.numbers import typed_fields
 from invoices.models import Invoice, RecurringInvoice
 
 API = os.environ.get("HOSTINGER_API", "https://api.mail.hostinger.com")
@@ -97,7 +97,6 @@ def update_invoices(org):
     RecurringInvoice.objects.filter(org=org).exclude(client_email="", auto_send=False).update(
         client_email="", auto_send=False
     )
-    today = timezone.localdate()
     for pk in open_invoices(org).order_by("created_at").values_list("pk", flat=True):
         with transaction.atomic():
             # Read again under a lock: it may have been paid or cancelled meanwhile.
@@ -115,30 +114,7 @@ def update_invoices(org):
                     "reminder_enabled": False,
                     "public_link_enabled": False,
                 }
-            fields = invoice.custom_fields or {}
-            typed = (fields.get("number") or "").strip()[:50]
-            # A recurring invoice, made in crm-worker, starts without the client's letters.
-            if not typed and re.fullmatch(r"F-\d{4}-\d+", invoice.invoice_number):
-                typed = invoice_number(invoice)
-            same = Invoice.objects.filter(org=org, invoice_number=typed)
-            if typed and not same.exists():
-                new["invoice_number"] = typed
-            shown = {
-                "number": new.get("invoice_number", invoice.invoice_number),
-                "issued_on": fields.get("issued_on") or str(invoice.issue_date),
-                "due_on": fields.get("due_on") or str(invoice.due_date or ""),
-            }
-            shown = {key: value for key, value in shown.items() if value}
-            if fields | shown != fields:
-                new["custom_fields"] = fields | shown
-            typed = fields.get("issued_on")
-            if typed and date.fromisoformat(typed) != invoice.issue_date:
-                new["issue_date"] = date.fromisoformat(typed)
-            typed = fields.get("due_on")
-            if typed and date.fromisoformat(typed) != invoice.due_date:
-                new |= {"due_date": date.fromisoformat(typed), "payment_terms": "CUSTOM"}
-                if invoice.status == "Overdue" and new["due_date"] >= today:
-                    new["status"] = "Partially_Paid" if invoice.amount_paid else "Sent"
+            new |= typed_fields(invoice)
             if new:
                 for name, value in new.items():
                     setattr(invoice, name, value)

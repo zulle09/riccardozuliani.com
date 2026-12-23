@@ -149,6 +149,23 @@
       }
     };
 
+    const addEinvoice = () => {
+      // The way from an invoice to its page in documents/, next to its PDF.
+      if (!document.getElementById('svelte-announcer')) return;
+      const pdf = document.querySelector('.v2-actions a[href^="/invoices/"][href$="/pdf"]');
+      if (!pdf) return;
+      let link = pdf.parentElement.querySelector('.crm-einvoice');
+      if (!link) {
+        link = document.createElement('a');
+        link.className = 'v2-btn crm-einvoice';
+        link.textContent = 'Fattura elettronica';
+        link.dataset.sveltekitReload = ''; // BottleCRM's own router does not know the page.
+        pdf.after(link);
+      }
+      const page = pdf.pathname.replace(/^\/invoices(.*)\/pdf$/, '/fatture$1');
+      if (link.pathname !== page) link.href = page;
+    };
+
     document.querySelector('link[rel=icon]').href = '{{logo}}';
     read();
     show();
@@ -158,6 +175,9 @@
     // Browsers print without backgrounds, which would leave light text on white paper.
     addEventListener('beforeprint', () => root.classList.remove('dark'));
     addEventListener('afterprint', show);
-    new MutationObserver(addSwitch).observe(root, { childList: true, subtree: true });
+    new MutationObserver(() => {
+      addSwitch();
+      addEinvoice();
+    }).observe(root, { childList: true, subtree: true, attributeFilter: ['href'] });
   })();
 </script>
