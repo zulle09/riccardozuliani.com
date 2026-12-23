@@ -30,7 +30,7 @@ async function signIn(request, port) {
   return { token: token || cookie(request.headers.cookie, 'jwt_access'), renewed };
 }
 
-async function pass(request, response, path, port, theme) {
+async function pass(request, response, path, port, head) {
   if (!['GET', 'HEAD', 'POST'].includes(request.method)) return response.writeHead(405).end();
   // Read whole, so that crm-backend always gets its exact length and can't take a part of it for
   // another request.
@@ -65,7 +65,7 @@ async function pass(request, response, path, port, theme) {
   let body = Buffer.concat(chunks);
   const type = answer.headers['content-type'] ?? '';
   if (type.startsWith('text/html')) {
-    body = Buffer.from(body.toString().replace('<!-- theme -->', () => theme));
+    body = Buffer.from(body.toString().replace('<!-- head -->', () => head));
   }
 
   response.statusCode = answer.statusCode;
@@ -78,13 +78,14 @@ async function pass(request, response, path, port, theme) {
   response.end(body);
 }
 
-export function addQuotes(server, theme) {
+/** `head` is what theme.mjs adds to every page: the look, and amounts typed the Italian way. */
+export function addQuotes(server, head) {
   const [app] = server.listeners('request');
   server.off('request', app);
   server.on('request', (request, response) => {
     const path = request.url.split('?')[0];
     if (ours.test(path)) {
-      pass(request, response, path, server.address().port, theme).catch((error) => {
+      pass(request, response, path, server.address().port, head).catch((error) => {
         console.error('quotes:', error.message);
         if (!response.headersSent) response.writeHead(502);
         response.end();

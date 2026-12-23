@@ -37,12 +37,12 @@ if errors:
 fields = [
     ("Invoice", "number", "Numero", "text"),
     ("Invoice", "issued_on", "Data", "date"),
-    ("Invoice", "due_on", "Due date", "date"),
-    ("Invoice", "delete", "Delete this payment", "checkbox"),
+    ("Invoice", "due_on", "Scadenza", "date"),
+    ("Invoice", "delete", "Elimina questa fattura", "checkbox"),
     ("Account", "tax_id", "P.IVA, C.F. e PEC", "text"),
 ]
 for order, (model, key, label, kind) in enumerate(fields):
-    CustomFieldDefinition.objects.get_or_create(
+    CustomFieldDefinition.objects.update_or_create(
         org=org,
         target_model=model,
         key=key,

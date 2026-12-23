@@ -14,9 +14,9 @@ import { pathToFileURL } from 'node:url';
 
 export const FORM_PATH = '/webhook/contact';
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
-const TOPICS = { project: 'New project', job: 'Job opportunity', other: 'Other' };
-// The retention job in deploy/crm/retention.py looks for this prefix.
-const UNVERIFIED_PREFIX = '[Unverified] ';
+// deploy/crm/summary.py looks for these titles, and retention.py too for the prefix.
+const TOPICS = { project: 'Nuovo progetto', job: 'Offerta di lavoro', other: 'Altro' };
+const UNVERIFIED_PREFIX = '[Non verificata] ';
 
 const MAX_BODY_BYTES = 64 * 1024;
 const VERIFY_TIMEOUT_MS = 5_000;
@@ -120,10 +120,11 @@ export function toLead({ fields, verified, id, receivedAt }) {
     description: fields.message,
     // Not lead fields: the CRM adds these to the notes and to the enquiry as "label: value" lines.
     // A repeat enquiry keeps the lead's first title, so the topic has to be here too.
-    // The retention job expects Verified and Received to be the last two lines, in this order.
-    Topic: topic,
-    Verified: verified ? 'yes' : 'no',
-    Received: receivedAt,
+    // retention.py and summary.py expect Verificata and Ricevuta to be the last two lines, in this
+    // order.
+    Argomento: topic,
+    Verificata: verified ? 'sì' : 'no',
+    Ricevuta: receivedAt,
   };
 }
 
@@ -204,7 +205,7 @@ export function createIntake({ crmUrl, webhookId, webhookKey, turnstileSecret, o
       const age = Date.now() - (await stat(file)).mtimeMs;
       if (age < KEEP_UNVERIFIED_MS) continue;
       // Anything but a .json is half a file, left by a crash while writing it.
-      const verified = name.endsWith('.json') && JSON.parse(await readFile(file, 'utf8')).Verified === 'yes';
+      const verified = name.endsWith('.json') && JSON.parse(await readFile(file, 'utf8')).Verificata === 'sì';
       if (verified && age < KEEP_VERIFIED_MS) continue;
       await rm(file, { force: true });
       log('Request deleted: it waited for the CRM for too long', { file: name });

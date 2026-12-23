@@ -106,7 +106,7 @@
   (() => {
     const root = document.documentElement;
     const device = matchMedia('(prefers-color-scheme: dark)');
-    const names = { light: 'Light', auto: 'Auto', dark: 'Dark' };
+    const names = { light: 'Chiaro', auto: 'Auto', dark: 'Scuro' };
     let choice;
 
     const read = () => {
@@ -130,13 +130,13 @@
         const group = document.createElement('div');
         group.className = 'crm-theme';
         group.setAttribute('role', 'group');
-        group.setAttribute('aria-label', 'Theme');
+        group.setAttribute('aria-label', 'Tema');
         for (const [value, name] of Object.entries(names)) {
           const button = document.createElement('button');
           button.type = 'button';
           button.value = value;
           button.textContent = name;
-          if (value === 'auto') button.title = 'Follow this device';
+          if (value === 'auto') button.title = 'Come questo dispositivo';
           button.addEventListener('click', () => {
             choice = value;
             try { localStorage.setItem('crm-theme', value); } catch {}

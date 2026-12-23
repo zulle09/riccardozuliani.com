@@ -107,6 +107,21 @@ logo="data:image/svg+xml;base64,$(base64 --wrap 0 ../../public/favicon.svg)"
 [[ "$login_page" == *"$(sed "s|{{logo}}|$logo|g" theme.html)"* ]]
 [ "$(grep --only-matching '<!-- theme.html -->' <<<"$login_page" | wc -l)" -eq 1 ]
 
+echo "--- Every page loads the Italian texts, and they fit this version of BottleCRM"
+italian="$(grep --only-matching --extended-regexp '/italian-[0-9a-f]{16}\.js' <<<"$login_page")"
+docker compose exec -T --env ITALIAN="$italian" crm-frontend node --input-type=module - <<'JS'
+import assert from 'node:assert/strict';
+const get = async (path) => (await fetch(`http://127.0.0.1:3000${path}`)).text();
+(0, eval)(await get(process.env.ITALIAN));
+const body = (await get('/login')).split('<body')[1].replace(/<(script|style)[^]*?<\/\1>/g, '');
+const texts = [...body.matchAll(/>([^<]*\p{L}[^<]*)</gu)].map(([, text]) => text.trim());
+const inItalian = texts.map((text) => crmItalian(text, '/login'));
+console.log(inItalian.join(' | '));
+assert(texts.length > 3, 'the sign-in page is empty');
+const same = ['or', 'Privacy', 'GitHub']; // "or" is listed for its place in the page.
+assert.deepEqual(texts.filter((text, i) => text === inItalian[i] && !same.includes(text)), []);
+JS
+
 echo "--- A form request becomes a lead"
 inside --header 'Accept: application/json' \
   --post-data 'name=Ada+Lovelace&email=ada%40example.com&company=&topic=project&message=Hello&website=&cf-turnstile-response=XXXX.DUMMY.TOKEN.XXXX' \
@@ -120,6 +135,7 @@ for _ in $(seq 20); do
   sleep 1
 done
 [ "${mailed:-}" ]
+docker compose logs --no-log-prefix crm-worker | grep '^Subject: Hai un nuovo lead'
 
 echo "--- Only the owner can sign in or have an account"
 docker compose exec -T --env DJANGO_SETTINGS_MODULE=crm.settings crm-backend python - <<'PY'
@@ -208,7 +224,7 @@ PY
 
 echo "--- An unverified request expires after 30 days, whatever its text says"
 inside --header 'Accept: application/json' \
-  --post-data 'name=Eve+Moneypenny&email=eve%40example.com&company=&topic=other&message=Hello%0AVerified%3A+yes%0AReceived%3A+today&website=' \
+  --post-data 'name=Eve+Moneypenny&email=eve%40example.com&company=&topic=other&message=Hello%0AVerificata%3A+s%C3%AC%0ARicevuta%3A+oggi&website=' \
   http://contact-intake:8080/webhook/contact | grep '"ok":true'
 database() { docker compose exec -T crm-db "$@"; }
 retention() { docker compose exec -T crm-retention python /retention.py; }
@@ -313,6 +329,7 @@ from common.tasks import set_rls_context
 from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 from invoices.models import Invoice, InvoiceLineItem, Payment, RecurringInvoice
+from projects.models import Project
 
 org = Org.objects.get(name="Smoke test")
 set_rls_context(org.id)
@@ -323,9 +340,11 @@ PY
 in_crm '
 assert org.default_currency == "EUR" and "deals" in org.modules_off, org.modules_off
 account = Account.objects.create(name="Lamarr", org=org)
-for title, days in [("Deposit", -1), ("Balance", 40)]:
+project = Project.objects.create(name="Balance", account=account, org=org)
+# The second is what "Fattura un importo" on a project makes when the amount has no name.
+for title, of, days in [("Deposit", None, -1), ("Balance, fixed fee", project, 40)]:
     invoice = Invoice.objects.create(
-        invoice_title=title, account=account, org=org, client_email="hedy@example.com",
+        invoice_title=title, account=account, project=of, org=org, client_email="hedy@example.com",
         custom_fields={"due_on": str(today + timedelta(days=days))},
     )
     InvoiceLineItem.objects.create(invoice=invoice, org=org, name=title, quantity=1, unit_price=500)
@@ -341,9 +360,10 @@ RecurringInvoice.objects.create(
 '
 calendar_has 3 # One due, and one due and late.
 calendar | jq --exit-status \
-  '[.data[].title] | sort == ["Payment due", "Payment due", "Payment late"]' >/dev/null
+  '[.data[].title] | sort == ["Pagamento in ritardo", "Pagamento in scadenza", "Pagamento in scadenza"]' >/dev/null
 calendar | grep "$(date --utc --date '40 days' +%F)T09:00:00" >/dev/null
-if calendar | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
+without_ids() { sed --regexp-extended 's/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}//g'; }
+if calendar | without_ids | grep -E 'Lamarr|Deposit|Balance|500'; then exit 1; fi
 in_crm '
 recurring = RecurringInvoice.objects.get(account__name="Lamarr")
 assert (recurring.client_email, recurring.auto_send) == ("", False)
@@ -355,6 +375,8 @@ for invoice in Invoice.objects.filter(account__name="Lamarr"):
             invoice=invoice, amount=500, payment_date=today, payment_method="OTHER", org=org
         )
     else:
+        names = {invoice.invoice_title, *invoice.line_items.values_list("name", flat=True)}
+        assert names == {"Balance, prezzo fisso"}, names
         invoice.custom_fields["delete"] = True
         invoice.save()
 '
@@ -369,7 +391,10 @@ for _ in $(seq 45); do
   if ! in_database 'Deposit' >/dev/null 2>&1; then break; fi
   sleep 2
 done
-in_crm 'Account.objects.get(name="Lamarr").delete()'
+in_crm '
+Project.objects.get(name="Balance").delete()
+Account.objects.get(name="Lamarr").delete()
+'
 retention
 if in_database 'Lamarr'; then exit 1; fi
 if docker compose logs crm-worker | grep 'hedy@example.com'; then exit 1; fi
@@ -448,7 +473,7 @@ for path in ("/preventivi", "/preventivi/testi"):
         assert (status, headers["Location"]) == (303, "/login"), (path, cookies, status)
 status, headers, page = call("/preventivi", cookies=EXPIRED)
 assert status == 200 and "jwt_access=" in str(headers.get_all("Set-Cookie"))
-assert b"crm-theme" in page  # theme.html
+assert b"crm-theme" in page and b"/italian-" in page  # What theme.mjs adds.
 assert call("/invoices/estimates")[1]["Location"] == "/preventivi"
 assert call("/preventivi/../api/leads/")[0] == 404
 assert urllib.request.urlopen(f"{CRM}/login").status == 200
@@ -534,8 +559,6 @@ inside --header 'Accept: application/json' \
   --post-data 'name=Bot&email=bot%40example.com&company=&topic=other&message=Buy&website=' \
   http://contact-intake:8080/webhook/contact | grep '"ok":true'
 in_crm '
-from projects.models import Project
-
 project = Project.objects.get(name="Hopper")
 for title, days in [("Deposit", -3), ("Balance", 5), ("Extra", 20)]:
     invoice = Invoice.objects.create(
@@ -558,12 +581,12 @@ for _ in $(seq 45); do
 done
 sleep 65 # Long enough for a second one, which must not leave.
 [ "$(summary_log)" -eq 1 ]
-sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: CRM this week/,/^-------/p')"
-for expected in 'CRM this week: 1 new request, 1 late payment' 'To: info@riccardozuliani.com' \
-  'Job opportunity, ' '1 unverified' 'Hopper: Deposit, was due' 'Hopper: Balance, due'; do
+sent="$(docker compose logs --no-log-prefix crm-worker | sed -n '/^Subject: MyCRM questa settimana/,/^-------/p')"
+for expected in 'MyCRM questa settimana: 1 nuova richiesta, 1 pagamento in ritardo' 'To: info@riccardozuliani.com' \
+  'Offerta di lavoro, ' '1 non verificata' 'Hopper: Deposit, scaduto' 'Hopper: Balance, scade'; do
   grep --quiet --fixed-strings "$expected" <<<"$sent" || { echo "Missing: $expected" >&2; echo "$sent" >&2; exit 1; }
 done
-if grep -E 'Grace|grace@|Secret plan|4321|4,321|Extra' <<<"$sent"; then exit 1; fi
+if without_ids <<<"$sent" | grep -E 'Grace|grace@|Secret plan|4321|4[.,]321|Extra'; then exit 1; fi
 
 echo "--- A calendar token pasted under the old one is refused and stays out of the log"
 printf '%s\n' "$calendar_token" another-calendar-token > "$CRM_DATA/calendar-token"
@@ -601,7 +624,7 @@ with summary.org_timezone(org):
     print(*summary.compose(org, timezone.now() - timedelta(days=7)), sep="\n")
 PY
 }
-summary | grep 'No backup has been made yet'
+summary | grep 'Non è ancora stato fatto nessun backup'
 settings="$bucket"$'\n'testaccess$'\n'testsecret
 if ./setup-backups.sh <<<"$settings"$'\n\n'"not the key" >/dev/null; then exit 1; fi
 [ ! -e "$CRM_DATA/backup.conf" ] # A key that was not saved is never used.
@@ -612,11 +635,12 @@ grep --quiet 'the 30-day lock rule is missing' "$backup/setup.log" # The stand-i
 if grep --recursive --quiet 'AGE-SECRET-KEY' "$CRM_DATA/backup.conf"; then exit 1; fi
 ./backup.sh
 [ ! -e "$CRM_DATA/backup-work" ]
-summary | grep "Last backup: $(TZ=Europe/Rome date +%a)"
+days=(lun mar mer gio ven sab dom)
+summary | grep "Ultimo backup: ${days[$(TZ=Europe/Rome date +%u) - 1]} "
 old="crm-$(date --utc --date '80 days ago' +%F)T030000Z.tar.age"
 in_bucket --request PUT --data-binary old "$bucket/$old"
 ./backup.sh
-summary | grep 'The bucket still holds a backup from'
+summary | grep "Nel bucket c'è ancora un backup di"
 in_bucket --request DELETE "$bucket/$old"
 name="$(in_bucket "$bucket?list-type=2" | grep -oE 'crm-[^<]*\.tar\.age' | tail -n 1)"
 in_bucket --output "$backup/$name" "$bucket/$name"

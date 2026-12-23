@@ -3,8 +3,8 @@
 Runs all the time in BottleCRM's own image (the `crm-payments` service). Every minute it
 
 - opens the new drafts, so that they count as due and overdue without being sent to anyone;
-- applies the fields simplify.py adds to them: the number, the two dates and "Delete this
-  payment";
+- applies the fields simplify.py adds to them: the number, the two dates and "Elimina questa
+  fattura";
 - keeps one entry per open payment in the calendar of the info@ mailbox, through Hostinger's Mail
   API (https://api.mail.hostinger.com), and removes it once the payment is made or cancelled.
 
@@ -37,7 +37,7 @@ from invoices.models import Invoice, RecurringInvoice
 API = os.environ.get("HOSTINGER_API", "https://api.mail.hostinger.com")
 TOKEN = Path("/run/secrets/calendar-token").read_text(errors="replace").strip()
 STATE = Path("/state/calendar.json")
-CALENDAR = "CRM payments"
+CALENDAR = "Pagamenti MyCRM"
 ALERT_HOUR = 9
 LATE_AFTER = timedelta(days=7)
 CLOSED = ["Paid", "Cancelled"]
@@ -74,6 +74,22 @@ def open_invoices(org):
     return Invoice.objects.filter(org=org).exclude(status__in=CLOSED)
 
 
+def name_in_italian(invoice, new):
+    """BottleCRM calls an amount "Website, fixed fee" when you give it no name. Clients read it.
+
+    A duplicate is called "Copy of ...".
+    """
+    if invoice.invoice_title.startswith("Copy of "):
+        new["invoice_title"] = invoice.invoice_title.removeprefix("Copy of ")
+    project = invoice.project.name if invoice.project else None
+    if project and invoice.invoice_title == f"{project}, fixed fee"[:100]:
+        name = f"{project[:86]}, prezzo fisso"
+        new["invoice_title"] = name
+        invoice.line_items.filter(name__startswith=f"{project}, fixed").update(
+            name=name, description=name
+        )
+
+
 def update_invoices(org):
     """Open the drafts, apply the extra fields. Nothing here emails anyone."""
     Invoice.objects.filter(org=org, custom_fields__delete=True).delete()
@@ -89,6 +105,7 @@ def update_invoices(org):
             if invoice is None:
                 continue
             new = {}
+            name_in_italian(invoice, new)
             if invoice.status == "Draft" and invoice.total_amount > 0:
                 new |= {"status": "Sent", "sent_at": invoice.sent_at or timezone.now()}
             # BottleCRM would remind clients by email, with a link that Access keeps closed to them.
@@ -133,10 +150,10 @@ def wanted_entries(org):
     today = timezone.localdate()
     entries = {}
     for invoice in open_invoices(org).filter(amount_due__gt=0, due_date__isnull=False):
-        entries[f"{invoice.pk}/due"] = ["Payment due", str(invoice.due_date), org.timezone]
+        entries[f"{invoice.pk}/due"] = ["Pagamento in scadenza", str(invoice.due_date), org.timezone]
         if invoice.due_date < today:
             day = str(invoice.due_date + LATE_AFTER)
-            entries[f"{invoice.pk}/late"] = ["Payment late", day, org.timezone]
+            entries[f"{invoice.pk}/late"] = ["Pagamento in ritardo", day, org.timezone]
     return entries
 
 
