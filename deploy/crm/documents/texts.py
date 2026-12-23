@@ -8,7 +8,7 @@ from invoices.models import InvoiceTemplate
 
 TEMPLATES = {"progetto": "Progetti", "ore": "Pacchetti ore"}
 # Lines left empty after the colon are not printed.
-CONDITIONS = """Pagamenti: {}
+CONDITIONS = """Pagamenti: {}, con bonifico a 30 giorni data fattura.
 Avvio e tempi:
 Compresi:
 A carico del cliente:
@@ -21,10 +21,10 @@ def load(org):
     return {
         "progetto": projects.default_terms
         if projects
-        else CONDITIONS.format("50% all'avvio dei lavori e 50% alla consegna."),
+        else CONDITIONS.format("50% all'avvio dei lavori e 50% alla consegna"),
         "ore": hours.default_terms
         if hours
-        else CONDITIONS.format("intero importo prima dell'avvio dei lavori."),
+        else CONDITIONS.format("intero importo prima dell'avvio dei lavori"),
         "tax_note": projects.footer_text if projects else "",
         "payment_details": projects.default_notes if projects else "",
     }

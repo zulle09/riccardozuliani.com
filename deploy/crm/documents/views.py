@@ -235,9 +235,8 @@ def accept(request, pk):
             return redirect("quote", quote.pk)
         hours = quote.kind == "ore"
         today = timezone.localdate()
-        month, week = timedelta(days=30), timedelta(days=7)
-        initial = {"start": today, "delivery": today + month, "days": 30, "due": today + week}
-        initial["stamp"] = True
+        month = timedelta(days=30)
+        initial = {"start": today, "delivery": today + month, "days": 30, "stamp": True}
         options = quote.custom_fields.get("options") and list(quote.line_items.all())
         form = AcceptForm(
             request.POST or None,
@@ -266,8 +265,9 @@ def first_half(total):
     return (total / 2).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def start_work(quote, profile, stamp, start=None, delivery=None, days=None, due=None):
+def start_work(quote, profile, stamp, days, start=None, delivery=None):
     hours, lines, total = quote.kind == "ore", on_offer(quote), quote.total_amount
+    today, wait = timezone.localdate(), timedelta(days=days)
     if quote.custom_fields.get("chosen"):
         total = lines[0].net_amount
     project = Project.objects.create(
@@ -278,7 +278,7 @@ def start_work(quote, profile, stamp, start=None, delivery=None, days=None, due=
         billing_type="fixed_fee",
         budget_amount=total,
         budget_hours=sum(line.quantity for line in lines) if hours else None,
-        start_date=due if hours else start,
+        start_date=start,  # Hours start when they are paid, so nobody knows yet.
         due_date=delivery,
         created_by=profile.user,
     )
@@ -286,19 +286,14 @@ def start_work(quote, profile, stamp, start=None, delivery=None, days=None, due=
 
     source = f"{quote.title}, preventivo n. {quote.estimate_number}"
     if hours:
-        issued = [("Pacchetto ore", total, timezone.localdate(), due)]
+        issued = [("Pacchetto ore", total, today)]
     else:
-        half, month = first_half(total), timedelta(days=days)
+        half = first_half(total)
         issued = [
-            ("Acconto del 50% all'avvio dei lavori", half, start, start + month),
-            (
-                "Saldo del 50% alla consegna",
-                total - half,
-                delivery,
-                delivery + month,
-            ),
+            ("Acconto del 50% all'avvio dei lavori", half, start),
+            ("Saldo del 50% alla consegna", total - half, delivery),
         ]
-    for title, amount, issue_date, due_date in issued:
+    for title, amount, issue_date in issued:
         if not amount:
             continue
         invoice = Invoice.objects.create(
@@ -309,7 +304,7 @@ def start_work(quote, profile, stamp, start=None, delivery=None, days=None, due=
             project=project,
             currency=quote.currency,
             issue_date=issue_date,
-            due_date=due_date,
+            due_date=issue_date + wait,
             payment_terms="CUSTOM",
             # As payments.py leaves them, so that nothing is ever sent to the client.
             reminder_enabled=False,
